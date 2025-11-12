@@ -1,109 +1,57 @@
-# MikeMikeMikeMikeMikesToken (MMMMM)
+# Sample Hardhat 3 Beta Project (`mocha` and `ethers`)
 
-**MMMMM** is a unique, time-based ERC-20 token that introduces gamified minting mechanics. Designed with limited minting windows, built-in scarcity, and event-based transparency, it's ideal for creative communities, collectibles, and seasonal reward systems.
+This project showcases a Hardhat 3 Beta project using `mocha` for tests and the `ethers` library for Ethereum interactions.
 
----
+To learn more about the Hardhat 3 Beta, please visit the [Getting Started guide](https://hardhat.org/docs/getting-started#getting-started-with-hardhat-3). To share your feedback, join our [Hardhat 3 Beta](https://hardhat.org/hardhat3-beta-telegram-group) Telegram group or [open an issue](https://github.com/NomicFoundation/hardhat/issues/new) in our GitHub issue tracker.
 
-## 📋 Overview
-- **Name:** MikeMikeMikeMikeMikesToken
-- **Symbol:** MMMMM
-- **Decimals:** 18
-- **Network:** Ethereum-compatible (tested on Remix, ready for mainnet or testnet deployment)
-- **Token Type:** ERC20 (OpenZeppelin Standard)
+## Project Overview
 
----
+This example project includes:
 
-## 🧠 Key Features
+- A simple Hardhat configuration file.
+- Foundry-compatible Solidity unit tests.
+- TypeScript integration tests using `mocha` and ethers.js
+- Examples demonstrating how to connect to different types of networks, including locally simulating OP mainnet.
 
-### 🔁 Humpday Minting
-- **Minting allowed only on Wednesdays** (a.k.a. Humpday).
-- Each address can mint **1 token per Wednesday**.
-- **Daily minting cap:** 555.555 tokens across all users.
+## Usage
 
-### 📅 Leap Day Bonus
-- On **February 29 (Leap Day)**, addresses can mint **up to 5 tokens**.
-- There is **no total supply cap** for Leap Day.
+### Running Tests
 
-### 🌍 Global Time Support
-- **All time logic is UTC-based** using `block.timestamp`.
-- **Global Humpday Window:** Minting is allowed from **Tuesday 6 PM UTC to Thursday 6 PM UTC**, ensuring users from any timezone can mint during their local Wednesday.
-- **Global Leap Day Window:** On leap years, bonus minting is available from **Feb 28, 6 PM UTC to March 1, 6 PM UTC**, ensuring everyone can participate regardless of region.
+To run all the tests in the project, execute the following command:
 
-### 👑 Owner Privileges
-- The owner (deployer) can mint **555.555 tokens once**.
-- Contract includes `pause()` and `unpause()` controls for emergencies.
+```shell
+npx hardhat test
+```
 
-### 🔐 Security Features
-- `onlyEOA`: Prevents contracts from minting (anti-bot measure).
-- `nonReentrant`: Reentrancy guard on mint functions.
-- `Pausable`: Circuit breaker for admin.
-- `notAlreadyMinted`: Ensures one-time owner mint.
+You can also selectively run the Solidity or `mocha` tests:
 
-### 📡 Event Logging
-- All mint events emit a `TokensMinted` log for transparency.
-- Off-chain tools (like The Graph or Ethers.js) can build leaderboards.
+```shell
+npx hardhat test solidity
+npx hardhat test mocha
+```
 
----
+### Make a deployment to Sepolia
 
-## 🔢 Variables Explained
+This project includes an example Ignition module to deploy the contract. You can deploy this module to a locally simulated chain or to Sepolia.
 
-### Constants
-- `HUMP_DAY_LIMIT`: 555.555 tokens (with 18 decimals). Weekly global cap.
-- `REGULAR_MINT`: 1 token per user on standard Humpdays.
-- `LEAP_MINT`: 5 tokens per user on Leap Day.
+To run the deployment to a local chain:
 
-### State Variables
-- `humpdayMinted`: Total tokens minted so far this Humpday.
-- `lastHumpday`: Timestamp of last successful Humpday reset.
-- `humpdayResetBlock`: Tracks what day the reset occurred.
-- `userMinted`: Mapping of how many tokens each address has minted this week.
-- `ownerMinted`: Flag to ensure the one-time owner mint can’t happen twice.
+```shell
+npx hardhat ignition deploy ignition/modules/Counter.ts
+```
 
----
+To run the deployment to Sepolia, you need an account with funds to send the transaction. The provided Hardhat configuration includes a Configuration Variable called `SEPOLIA_PRIVATE_KEY`, which you can use to set the private key of the account you want to use.
 
-## 🧪 How to Test
-Use Remix IDE with the Solidity Unit Testing plugin. The contract has tests for:
-- Owner minting
-- Pause/unpause
-- Versioning
-- Time-based logic (isHumpday, isLeapDay)
+You can set the `SEPOLIA_PRIVATE_KEY` variable using the `hardhat-keystore` plugin or by setting it as an environment variable.
 
-> Remix test file: `remix-tests/token_test.sol`
+To set the `SEPOLIA_PRIVATE_KEY` config variable using `hardhat-keystore`:
 
----
+```shell
+npx hardhat keystore set SEPOLIA_PRIVATE_KEY
+```
 
-## ⚙️ Functions
+After setting the variable, you can run the deployment with the Sepolia network:
 
-### Public:
-- `humpdayMint(address to)` – Mint 1 token on Wednesday, 5 on Leap Day.
-- `ownerMint()` – One-time mint of 555.555 tokens by owner.
-- `pause()` / `unpause()` – Pause or resume contract minting.
-- `isGlobalHumpday()` – Check if within the 48-hour global Humpday window.
-- `isGlobalLeapDay()` – Check if within the global Leap Day window.
-- `getDayName()` – Returns the current weekday (UTC).
-- `version()` – Returns contract version string.
-
-### Events:
-- `TokensMinted(address user, uint256 amount, bool isLeapDay)`
-- `OwnerMinted(address owner, uint256 amount)`
-- `HumpdayReset(uint256 newBlock)`
-
----
-
-## 🧠 Future Ideas
-- 🔍 Mint leaderboard from `TokensMinted` events
-- 💥 Burn-to-mint or streak-based reward mechanics
-- 🎮 Community challenges or token-gated content
-
----
-
-## 📜 License
-MIT — Open source for use, learning, remixing, and building.
-
----
-
-## 🤝 Author
-Created by [Michael Scheffler](https://github.com/lanescheffler)
-
-Have fun, mint responsibly, and embrace the Hump 🐪
-
+```shell
+npx hardhat ignition deploy --network sepolia ignition/modules/Counter.ts
+```
