@@ -112,23 +112,19 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard
         }
     }
 
-    /// @notice Allows owner to manually trigger reset (testing only)
-    function testResetHumpdayLimit() public onlyOwner {
-        resetHumpdayLimit();
-    }
-
-    function humpdayMint(address to) public nonReentrant whenNotPaused {
+    function humpdayMint() public nonReentrant whenNotPaused {
         if (tx.origin != msg.sender) revert OnlyEOA();
         if (!isGlobalHumpday()) revert HumpdayOnly();
         resetHumpdayLimit();
 
         if (isGlobalLeapDay()) {
             // Leap Day: 5 tokens max per user, NO TOTAL CAP
-            if (userMinted[msg.sender] + LEAP_MINT_LIMIT > LEAP_MINT_LIMIT) {
+            // Reset leap day tracking since it only happens every 4 years
+            if (userMinted[msg.sender] >= LEAP_MINT_LIMIT) {
                 revert LeapLimitExceeded();
             }
-            userMinted[msg.sender] += LEAP_MINT_LIMIT;
-            _mint(to, LEAP_MINT_LIMIT);
+            userMinted[msg.sender] = LEAP_MINT_LIMIT;
+            _mint(msg.sender, LEAP_MINT_LIMIT);
             emit TokensMinted(msg.sender, LEAP_MINT_LIMIT, true);
         } else {
             // Normal Wednesday: 1 token per user, 555.555 total cap
@@ -138,13 +134,13 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard
             }
             userMinted[msg.sender] = REGULAR_MINT_LIMIT;
             humpdayState.minted += REGULAR_MINT_LIMIT;
-            _mint(to, REGULAR_MINT_LIMIT);
+            _mint(msg.sender, REGULAR_MINT_LIMIT);
             emit TokensMinted(msg.sender, REGULAR_MINT_LIMIT, false);
         }
     }
 
     // ===================== Utility =====================
     function version() public pure returns (string memory) {
-        return "1.2.0"; // Updated version for these changes
+        return "1.3.0"; // Critical security fixes: removed `to` parameter, fixed leap day logic, removed testReset
     }
 }
