@@ -33,3 +33,7 @@
 *.sublime-project
 *.sublime-workspace
 
+
+# Environment variables (secrets)
+.env.local
+.env

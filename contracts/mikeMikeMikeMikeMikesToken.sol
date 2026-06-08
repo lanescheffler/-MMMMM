@@ -2,50 +2,166 @@
 pragma solidity 0.8.30;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 import "./dateTime/BokkyPooBahsDateTimeLibrary.sol";
 
+/// @notice Caller is a contract, not an EOA
 error OnlyEOA();
+/// @notice User has already minted their weekly token
 error AlreadyMinted();
+/// @notice Minting is only allowed on Wednesdays or leap day
 error HumpdayOnly();
+/// @notice User exceeded leap day mint limit (5 tokens max)
 error LeapLimitExceeded();
+/// @notice Weekly mint cap exceeded (555.555 tokens max)
 error WeeklyLimitExceeded();
 
-contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard {
+contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, ReentrancyGuard {
     // ===================== Constants =====================
-    uint256 public constant HUMP_DAY_LIMIT = 555_555 * 10**15; // 555.555 tokens (18 decimals)
-    uint256 public constant LEAP_MINT_LIMIT = 5 * 10**18;      // 5 tokens on leap day
-    uint256 public constant REGULAR_MINT_LIMIT = 1 * 10**18;    // 1 token normally
+    /// @notice Weekly Wednesday mint cap: 555.555 tokens (18 decimals)
+    uint256 public constant HUMP_DAY_LIMIT = 555_555 * 10**15;
+    /// @notice Leap day mint limit: 5 tokens max per user on February 29
+    uint256 public constant LEAP_MINT_LIMIT = 5 * 10**18;
+    /// @notice Regular Wednesday mint: 1 token per user per week
+    uint256 public constant REGULAR_MINT_LIMIT = 1 * 10**18;
+    
+    /// @notice Earliest timezone offset in hours: UTC-12
+    ///         Used to extend Wednesday detection backward to catch earliest Wednesdays globally
+    uint256 private constant EARLIEST_TZ_HOUR = 12;
+    /// @notice Latest timezone offset in hours: UTC+14
+    ///         Used to extend Wednesday detection forward to catch latest Wednesdays globally
+    uint256 private constant LATEST_TZ_HOUR = 14;
+    /// @notice Leap day extended window in hours: 18
+    ///         Provides 12-hour coverage before and after Feb 29 for global participation
+    uint256 private constant LEAP_DAY_BUFFER_HOURS = 18;
+    
+    /// @notice Timelock delay for pause operations: 48 hours
+    ///         Prevents instant contract freezing and allows users time to withdraw
+    uint256 public constant PAUSE_DELAY = 48 hours;
 
     // ===================== State Variables =====================
+    /// @dev Tracks weekly Wednesday minting state
+    ///      - minted: Total tokens minted on current Wednesday (capped at 555.555)
+    ///      - lastTimestamp: Block timestamp when weekly counter was reset
+    ///      - resetBlock: Day offset (block.timestamp / 1 days) of last reset for idempotency
     struct HumpdayState {
         uint256 minted;
         uint256 lastTimestamp;
         uint256 resetBlock;
     }
+    /// @notice Current weekly minting state (reset every Wednesday)
     HumpdayState public humpdayState;
     
+    /// @notice Per-user minting tracking for the current period
+    ///         - Regular Wednesday: tracks 1 token (0 or REGULAR_MINT_LIMIT)
+    ///         - Leap day: tracks 5 tokens (0 or LEAP_MINT_LIMIT)
+    ///         - Resets weekly on Wednesday boundary for regular mints
+    ///         - Leap day limit persists across years (only happens every 4 years)
     mapping(address => uint256) public userMinted;
+    
+    /// @notice Bootstrap mint flag - prevents duplicate owner minting
+    ///         true if owner has already called ownerMint() once, false otherwise
     bool public ownerMinted;
+    
+    /// @notice Timestamp when requested pause becomes effective (0 if no pending pause)
+    ///         Allows 48-hour delay for users to withdraw before emergency pause takes effect
+    uint256 public pauseScheduledTime;
+    
+    /// @notice Timestamp when requested unpause becomes effective (0 if no pending unpause)
+    ///         Allows verification of timelock delay between pause request and execution
+    uint256 public unpauseScheduledTime;
 
     // ===================== Events =====================
     event TokensMinted(address indexed user, uint256 amount, bool isLeapDay);
     event HumpdayReset(uint256 newBlock);
     event OwnerMinted(address indexed owner, uint256 amount);
     event HumpdayStateUpdate(uint256 minted, uint256 lastTimestamp, uint256 resetBlock);
+    event PauseScheduled(uint256 scheduledTime);
+    event PauseCanceled();
+    event PauseExecuted(uint256 executionTime);
+    event UnpauseScheduled(uint256 scheduledTime);
+    event UnpauseCanceled();
+    event UnpauseExecuted(uint256 executionTime);
 
     // ===================== Constructor =====================
+    /// @notice Initializes MMMMM token with name, symbol, and ownership
     constructor() ERC20("MikeMikeMikeMikeMikesToken", "MMMMM") Ownable(msg.sender) {}
 
     // ===================== Owner Functions =====================
-    function pause() external onlyOwner {
-        _pause();
+    /// @notice Schedules a pause operation with 48-hour timelock
+    /// @dev Prevents instant contract freezing and allows users 48 hours to withdraw
+    ///      Can only be called by owner, overwrites previous pause requests
+    ///      Emits PauseScheduled event with scheduled execution time
+    function requestPause() external onlyOwner {
+        uint256 scheduledTime = block.timestamp + PAUSE_DELAY;
+        pauseScheduledTime = scheduledTime;
+        emit PauseScheduled(scheduledTime);
     }
 
-    function unpause() external onlyOwner {
+    /// @notice Cancels a pending pause request
+    /// @dev Only callable by owner before the scheduled pause time
+    ///      Emits PauseCanceled event
+    function cancelPauseRequest() external onlyOwner {
+        pauseScheduledTime = 0;
+        emit PauseCanceled();
+    }
+
+    /// @notice Executes a scheduled pause after 48-hour delay has passed
+    /// @dev Callable by anyone after scheduled time is reached
+    ///      Resets pauseScheduledTime after execution
+    ///      Emits PauseExecuted event
+    function executePause() external {
+        require(pauseScheduledTime != 0, "No pause scheduled");
+        require(block.timestamp >= pauseScheduledTime, "Pause delay not yet reached");
+        
+        pauseScheduledTime = 0;
+        _pause();
+        emit PauseExecuted(block.timestamp);
+    }
+
+    /// @notice Schedules an unpause operation with 48-hour timelock
+    /// @dev Maintains consistent 48-hour delay for state transitions
+    ///      Can only be called by owner, overwrites previous unpause requests
+    ///      Emits UnpauseScheduled event with scheduled execution time
+    function requestUnpause() external onlyOwner {
+        uint256 scheduledTime = block.timestamp + PAUSE_DELAY;
+        unpauseScheduledTime = scheduledTime;
+        emit UnpauseScheduled(scheduledTime);
+    }
+
+    /// @notice Cancels a pending unpause request
+    /// @dev Only callable by owner before the scheduled unpause time
+    ///      Emits UnpauseCanceled event
+    function cancelUnpauseRequest() external onlyOwner {
+        unpauseScheduledTime = 0;
+        emit UnpauseCanceled();
+    }
+
+    /// @notice Executes a scheduled unpause after 48-hour delay has passed
+    /// @dev Callable by anyone after scheduled time is reached
+    ///      Resets unpauseScheduledTime after execution
+    ///      Emits UnpauseExecuted event
+    function executeUnpause() external {
+        require(unpauseScheduledTime != 0, "No unpause scheduled");
+        require(block.timestamp >= unpauseScheduledTime, "Unpause delay not yet reached");
+        
+        unpauseScheduledTime = 0;
         _unpause();
+        emit UnpauseExecuted(block.timestamp);
+    }
+    
+    /// @dev Legacy pause function (disabled) - use requestPause() instead
+    /// @notice Pausing is now controlled via timelock mechanism
+    function pause() external pure {
+        revert("Use requestPause() for 48-hour delayed pause");
+    }
+
+    /// @dev Legacy unpause function (disabled) - use requestUnpause() instead
+    /// @notice Unpausing is now controlled via timelock mechanism
+    function unpause() external pure {
+        revert("Use requestUnpause() for 48-hour delayed unpause");
     }
 
     function ownerMint() public onlyOwner nonReentrant whenNotPaused {
@@ -66,7 +182,7 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard
             BokkyPooBahsDateTimeLibrary.getHour(block.timestamp),
             BokkyPooBahsDateTimeLibrary.getDayOfWeek(block.timestamp)
         );
-        return (dow == 3) || (dow == 2 && hour >= 12) || (dow == 4 && hour < 14);
+        return (dow == 3) || (dow == 2 && hour >= EARLIEST_TZ_HOUR) || (dow == 4 && hour < LATEST_TZ_HOUR);
     }
 
     /// @dev Returns current day name (for UI/UX purposes)
@@ -82,23 +198,28 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard
         return "Unknown";
     }
 
-    /// @notice Checks for leap day with 18-hour window
-    /// @dev Returns true for:
-    ///      - Feb 29
-    ///      - Feb 28 18:00 UTC → Feb 28 23:59 UTC
-    ///      - March 1 00:00 UTC → March 1 17:59 UTC
+    /// @notice Checks if current block timestamp is within leap day special event window
+    /// @dev Leap day window: Feb 28 18:00 UTC → Mar 1 17:59 UTC (18-hour extended window)
+    ///      This 18-hour window ensures global coverage during Feb 29 for leap years.
+    ///      Returns true for:
+    ///        - February 29 (all times in leap years)
+    ///        - February 28 18:00 UTC → Feb 28 23:59 UTC (covers UTC+12 to UTC+14)
+    ///        - March 1 00:00 UTC → Mar 1 17:59 UTC (covers UTC-12 to UTC-1)
+    /// @return bool True if within leap day window and leap year, false otherwise
     function isGlobalLeapDay() public view returns (bool) {
         (uint year, uint month, uint day) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
         uint256 hour = BokkyPooBahsDateTimeLibrary.getHour(block.timestamp);
 
         if (!BokkyPooBahsDateTimeLibrary.isLeapYear(uint16(year))) return false;
         return (month == 2 && day == 29) || 
-               (month == 2 && day == 28 && hour >= 18) || 
-               (month == 3 && day == 1 && hour < 18);
+               (month == 2 && day == 28 && hour >= LEAP_DAY_BUFFER_HOURS) || 
+               (month == 3 && day == 1 && hour < LEAP_DAY_BUFFER_HOURS);
     }
 
     // ===================== Core Minting Logic =====================
-    /// @dev Resets counters only on Wednesdays
+    /// @notice Resets weekly minting counters when crossing Wednesday boundary
+    /// @dev Only resets on Wednesdays (isGlobalHumpday). Tracks by day offset (block.timestamp / 1 days)
+    ///      to reset once per UTC day transition. Emits HumpdayReset and HumpdayStateUpdate events.
     function resetHumpdayLimit() internal {
         uint256 currentBlockDay = block.timestamp / 1 days;
         if (currentBlockDay != humpdayState.resetBlock && isGlobalHumpday()) {
@@ -112,6 +233,19 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable, Pausable, ReentrancyGuard
         }
     }
 
+    /// @notice Allows EOA users to mint tokens on Wednesdays or leap day (once per period per user)
+    /// @dev Access Control: tx.origin == msg.sender (EOA-only, no contract calls)
+    ///      Revert Conditions:
+    ///        - OnlyEOA: Contract tried to call (not an EOA)
+    ///        - HumpdayOnly: Not Wednesday or leap day
+    ///        - AlreadyMinted: User already minted this period
+    ///        - LeapLimitExceeded: Leap day and user exceeded 5 token limit
+    ///        - WeeklyLimitExceeded: Regular Wednesday and 555.555 weekly cap exceeded
+    ///      Minting Logic:
+    ///        - Leap Day (Feb 29, ±18hrs): 5 tokens max per user, no global cap
+    ///        - Regular Wednesday: 1 token per user, 555.555 tokens weekly cap
+    ///      Protection: nonReentrant (prevents reentrancy attacks), whenNotPaused (respects pause state)
+    ///      Events: TokensMinted (amount, isLeapDay flag)
     function humpdayMint() public nonReentrant whenNotPaused {
         if (tx.origin != msg.sender) revert OnlyEOA();
         if (!isGlobalHumpday()) revert HumpdayOnly();
