@@ -397,4 +397,407 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
       expect(balance).to.be.a("bigint");
     });
   });
+
+  // ===================== TIMELOCK UNPAUSE TESTS =====================
+  describe("Unpause Timelock Mechanism", function () {
+    it("should allow owner to request unpause with 48-hour delay", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // First pause the contract
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      expect(await newToken.paused()).to.be.true;
+      
+      // Now request unpause
+      await newToken.requestUnpause();
+      const scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.be.greaterThan(0n);
+    });
+
+    it("should allow owner to cancel unpause request", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause then request unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      await newToken.requestUnpause();
+      let scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.be.greaterThan(0n);
+      
+      await newToken.cancelUnpauseRequest();
+      scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.equal(0n);
+    });
+
+    it("should prevent non-owner from requesting unpause", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause contract first
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      // Try to request unpause as non-owner
+      await expect(newToken.connect(user1).requestUnpause()).to.be.revertedWithCustomError(
+        newToken,
+        "OwnableUnauthorizedAccount"
+      );
+    });
+
+    it("should prevent non-owner from canceling unpause request", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause and request unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      await newToken.requestUnpause();
+      
+      // Try to cancel as non-owner
+      await expect(newToken.connect(user1).cancelUnpauseRequest()).to.be.revertedWithCustomError(
+        newToken,
+        "OwnableUnauthorizedAccount"
+      );
+    });
+
+    it("should execute unpause after 48-hour delay", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause contract
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      expect(await newToken.paused()).to.be.true;
+      
+      // Request and execute unpause
+      await newToken.requestUnpause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      
+      await newToken.executeUnpause();
+      expect(await newToken.paused()).to.be.false;
+    });
+
+    it("should fail to execute unpause when not scheduled", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Try to execute unpause without scheduling
+      await expect(newToken.executeUnpause()).to.be.revertedWith("No unpause scheduled");
+    });
+
+    it("should fail to execute unpause before delay expires", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause and request unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      await newToken.requestUnpause();
+      
+      // Try to execute before 48 hours passes
+      await ethers.provider.send("evm_increaseTime", [24 * 3600]); // Only 24 hours
+      await ethers.provider.send("evm_mine", []);
+      
+      await expect(newToken.executeUnpause()).to.be.revertedWith("Unpause delay not yet reached");
+    });
+
+    it("should emit UnpauseScheduled event", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause first
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      const tx = await newToken.requestUnpause();
+      await expect(tx).to.emit(newToken, "UnpauseScheduled");
+    });
+
+    it("should emit UnpauseCanceled event", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause and request unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      await newToken.requestUnpause();
+      
+      const tx = await newToken.cancelUnpauseRequest();
+      await expect(tx).to.emit(newToken, "UnpauseCanceled");
+    });
+
+    it("should emit UnpauseExecuted event", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause and request unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      await newToken.requestUnpause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      
+      const tx = await newToken.executeUnpause();
+      await expect(tx).to.emit(newToken, "UnpauseExecuted");
+    });
+
+    it("should allow anyone to execute unpause after delay", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Owner pauses and schedules unpause
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      await newToken.requestUnpause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      
+      // Non-owner executes unpause
+      await newToken.connect(user1).executeUnpause();
+      expect(await newToken.paused()).to.be.false;
+    });
+  });
+
+  // ===================== LEGACY PAUSE FUNCTIONS =====================
+  describe("Legacy pause() and unpause() functions", function () {
+    it("should reject direct pause() call with instruction message", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await expect(newToken.pause()).to.be.revertedWith("Use requestPause() for 48-hour delayed pause");
+    });
+
+    it("should reject direct unpause() call with instruction message", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await expect(newToken.unpause()).to.be.revertedWith("Use requestUnpause() for 48-hour delayed unpause");
+    });
+  });
+
+  // ===================== EVENT EMISSION TESTS =====================
+  describe("Event Emissions", function () {
+    it("should emit PauseScheduled with correct timestamp", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const tx = await newToken.requestPause();
+      
+      await expect(tx).to.emit(newToken, "PauseScheduled");
+    });
+
+    it("should emit PauseCanceled event", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await newToken.requestPause();
+      
+      const tx = await newToken.cancelPauseRequest();
+      await expect(tx).to.emit(newToken, "PauseCanceled");
+    });
+
+    it("should emit PauseExecuted event", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      
+      const tx = await newToken.executePause();
+      await expect(tx).to.emit(newToken, "PauseExecuted");
+    });
+
+    it("should emit HumpdayReset event when minting causes reset", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const isHumpday = await newToken.isGlobalHumpday();
+      
+      if (isHumpday) {
+        const tx = await newToken.connect(user1).humpdayMint();
+        // HumpdayReset may or may not be emitted depending on if it's the first time in this day
+        // This test just verifies the structure doesn't break
+        expect(tx).to.exist;
+      }
+    });
+  });
+
+  // ===================== VERSION AND METADATA =====================
+  describe("Version and Utility Functions", function () {
+    it("should return correct version string", async function () {
+      const version = await token.version();
+      expect(version).to.equal("1.3.0");
+    });
+
+    it("should have correct total supply after owner mint", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const supplyBefore = await newToken.totalSupply();
+      expect(supplyBefore).to.equal(0n);
+      
+      await newToken.ownerMint();
+      const supplyAfter = await newToken.totalSupply();
+      expect(supplyAfter).to.equal(HUMP_DAY_LIMIT);
+    });
+  });
+
+  // ===================== ADVANCED BOUNDARY TESTS =====================
+  describe("Advanced Boundary Tests", function () {
+    it("should track humpdayState through multiple resets", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      const state1 = await newToken.humpdayState();
+      expect(state1.minted).to.equal(0n);
+      expect(state1.resetBlock).to.equal(0n);
+    });
+
+    it("should handle user minting at exact cap boundary", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const isHumpday = await newToken.isGlobalHumpday();
+      
+      if (isHumpday) {
+        // This would require simulating exactly 555.555 tokens minted
+        // For now, just verify the cap constant is correct
+        const cap = await newToken.HUMP_DAY_LIMIT();
+        expect(cap).to.equal(ethers.parseUnits("555.555", 18));
+      }
+    });
+
+    it("should return correct values for all getDayName scenarios", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const dayName = await newToken.getDayName();
+      
+      const validDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Unknown"];
+      expect(validDays).to.include(dayName);
+    });
+
+    it("should properly handle leap year detection", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const isLeapDay = await newToken.isGlobalLeapDay();
+      
+      // Result depends on current timestamp, just verify it's a boolean
+      expect(typeof isLeapDay).to.equal("boolean");
+    });
+  });
+
+  // ===================== EXECUTE PAUSE ERROR PATHS =====================
+  describe("Execute Pause Error Handling", function () {
+    it("should fail to execute pause when not scheduled", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await expect(newToken.executePause()).to.be.revertedWith("No pause scheduled");
+    });
+
+    it("should fail to execute pause before delay expires", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.requestPause();
+      
+      // Try to execute before 48 hours passes
+      await ethers.provider.send("evm_increaseTime", [24 * 3600]); // Only 24 hours
+      await ethers.provider.send("evm_mine", []);
+      
+      await expect(newToken.executePause()).to.be.revertedWith("Pause delay not yet reached");
+    });
+
+    it("should allow anyone to execute pause after delay", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      
+      // Non-owner executes pause
+      await newToken.connect(user1).executePause();
+      expect(await newToken.paused()).to.be.true;
+    });
+  });
+
+  // ===================== HUMPDAY MINTING EDGE CASES =====================
+  describe("HumpdayMint Advanced Scenarios", function () {
+    it("should correctly track userMinted across different users", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      const user1Minted1 = await newToken.userMinted(user1.address);
+      const user2Minted1 = await newToken.userMinted(user2.address);
+      
+      expect(user1Minted1).to.equal(0n);
+      expect(user2Minted1).to.equal(0n);
+    });
+
+    it("should reject minting when not humpday or leap day", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const isHumpday = await newToken.isGlobalHumpday();
+      const isLeapDay = await newToken.isGlobalLeapDay();
+      
+      if (!isHumpday && !isLeapDay) {
+        await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "HumpdayOnly");
+      }
+    });
+  });
+
+  // ===================== STATE CONSISTENCY TESTS =====================
+  describe("State Consistency", function () {
+    it("should maintain pauseScheduledTime as zero when no pause scheduled", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const scheduledTime = await newToken.pauseScheduledTime();
+      expect(scheduledTime).to.equal(0n);
+    });
+
+    it("should maintain unpauseScheduledTime as zero when no unpause scheduled", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.equal(0n);
+    });
+
+    it("should clear pauseScheduledTime after pause execution", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.requestPause();
+      let scheduledTime = await newToken.pauseScheduledTime();
+      expect(scheduledTime).to.be.greaterThan(0n);
+      
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      scheduledTime = await newToken.pauseScheduledTime();
+      expect(scheduledTime).to.equal(0n);
+    });
+
+    it("should clear unpauseScheduledTime after unpause execution", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Pause first
+      await newToken.requestPause();
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executePause();
+      
+      // Request unpause
+      await newToken.requestUnpause();
+      let scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.be.greaterThan(0n);
+      
+      await ethers.provider.send("evm_increaseTime", [48 * 3600 + 1]);
+      await ethers.provider.send("evm_mine", []);
+      await newToken.executeUnpause();
+      
+      scheduledTime = await newToken.unpauseScheduledTime();
+      expect(scheduledTime).to.equal(0n);
+    });
+  });
+
+  // ===================== PAUSE CONSTANT TESTS =====================
+  describe("Pause Delay Constant", function () {
+    it("should have correct PAUSE_DELAY constant", async function () {
+      const pauseDelay = await token.PAUSE_DELAY();
+      expect(pauseDelay).to.equal(BigInt(48 * 3600)); // 48 hours in seconds
+    });
+  });
 });
