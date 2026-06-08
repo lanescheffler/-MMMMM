@@ -287,7 +287,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
     it("should have correct version", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.3.0");
+      expect(version).to.equal("1.3.1");
     });
   });
 
@@ -632,7 +632,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Version and Utility Functions", function () {
     it("should return correct version string", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.3.0");
+      expect(version).to.equal("1.3.1");
     });
 
     it("should have correct total supply after owner mint", async function () {

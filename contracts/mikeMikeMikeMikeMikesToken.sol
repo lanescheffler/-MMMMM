@@ -58,8 +58,12 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
     ///         - Regular Wednesday: tracks 1 token (0 or REGULAR_MINT_LIMIT)
     ///         - Leap day: tracks 5 tokens (0 or LEAP_MINT_LIMIT)
     ///         - Resets weekly on Wednesday boundary for regular mints
-    ///         - Leap day limit persists across years (only happens every 4 years)
+    ///         - Resets every leap year for leap day mints
     mapping(address => uint256) public userMinted;
+    
+    /// @notice Tracks the leap year each user last minted on (for resetting per leap year)
+    ///         When a new leap year arrives (4 years later), users can mint again
+    mapping(address => uint256) public userLeapYearMinted;
     
     /// @notice Bootstrap mint flag - prevents duplicate owner minting
     ///         true if owner has already called ownerMint() once, false otherwise
@@ -252,8 +256,15 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
         resetHumpdayLimit();
 
         if (isGlobalLeapDay()) {
-            // Leap Day: 5 tokens max per user, NO TOTAL CAP
-            // Reset leap day tracking since it only happens every 4 years
+            // Leap Day: 5 tokens max per user, NO TOTAL CAP, resets every leap year
+            (uint year, , ) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
+            
+            // Reset if user last minted in a different leap year (allows minting on every leap year)
+            if (userLeapYearMinted[msg.sender] != year) {
+                userMinted[msg.sender] = 0;
+                userLeapYearMinted[msg.sender] = year;
+            }
+            
             if (userMinted[msg.sender] >= LEAP_MINT_LIMIT) {
                 revert LeapLimitExceeded();
             }
@@ -275,6 +286,6 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
 
     // ===================== Utility =====================
     function version() public pure returns (string memory) {
-        return "1.3.0"; // Critical security fixes: removed `to` parameter, fixed leap day logic, removed testReset
+        return "1.3.1"; // Enhanced leap day: users can now mint on every leap year (not just once)
     }
 }
