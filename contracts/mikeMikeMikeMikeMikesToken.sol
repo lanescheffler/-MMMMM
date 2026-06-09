@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
@@ -88,6 +89,8 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
     event UnpauseScheduled(uint256 scheduledTime);
     event UnpauseCanceled();
     event UnpauseExecuted(uint256 executionTime);
+    event TokensBurned(address indexed user, uint256 amount);
+    event TokenRecovered(address indexed token, address indexed to, uint256 amount);
 
     // ===================== Constructor =====================
     /// @notice Initializes MMMMM token with name, symbol, and ownership
@@ -173,6 +176,36 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
         ownerMinted = true;
         _mint(msg.sender, HUMP_DAY_LIMIT);
         emit OwnerMinted(msg.sender, HUMP_DAY_LIMIT);
+    }
+
+    // ===================== Burn & Recovery Functions =====================
+    /// @notice Allows any user to burn their own tokens, reducing total supply
+    /// @dev Burns tokens from msg.sender, emits TokensBurned event
+    ///      No restrictions on amount (can burn any quantity)
+    ///      Reduces total supply permanently
+    /// @param amount The amount of tokens to burn (in smallest unit, multiply by 10^18 for 18 decimals)
+    function burn(uint256 amount) public {
+        _burn(msg.sender, amount);
+        emit TokensBurned(msg.sender, amount);
+    }
+
+    /// @notice Emergency function to recover ERC20 tokens accidentally sent to this contract
+    /// @dev Only callable by owner, with safety checks to prevent accidental asset loss
+    ///      Does NOT recover MMMMM tokens (prevents owner from stealing user funds)
+    ///      Emits TokenRecovered event for audit trail
+    /// @param token The ERC20 token contract address to recover from
+    /// @param to The recipient address for recovered tokens
+    /// @param amount The amount of tokens to recover
+    function recoverToken(address token, address to, uint256 amount) external onlyOwner {
+        require(token != address(this), "Cannot recover MMMMM tokens");
+        require(to != address(0), "Invalid recipient address");
+        require(amount > 0, "Amount must be greater than 0");
+        
+        // Transfer tokens using the standard ERC20 transfer function
+        bool success = IERC20(token).transfer(to, amount);
+        require(success, "Token transfer failed");
+        
+        emit TokenRecovered(token, to, amount);
     }
 
     // ===================== Day Checking =====================
@@ -286,6 +319,6 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
 
     // ===================== Utility =====================
     function version() public pure returns (string memory) {
-        return "1.3.1"; // Enhanced leap day: users can now mint on every leap year (not just once)
+        return "1.4.0"; // Phase 4: Added burn function and emergency token recovery
     }
 }

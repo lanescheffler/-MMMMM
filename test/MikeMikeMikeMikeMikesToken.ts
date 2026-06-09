@@ -287,7 +287,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
     it("should have correct version", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.3.1");
+      expect(version).to.equal("1.4.0");
     });
   });
 
@@ -632,7 +632,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Version and Utility Functions", function () {
     it("should return correct version string", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.3.1");
+      expect(version).to.equal("1.4.0");
     });
 
     it("should have correct total supply after owner mint", async function () {
@@ -798,6 +798,171 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
     it("should have correct PAUSE_DELAY constant", async function () {
       const pauseDelay = await token.PAUSE_DELAY();
       expect(pauseDelay).to.equal(BigInt(48 * 3600)); // 48 hours in seconds
+    });
+  });
+
+  // ===================== BURN FUNCTION TESTS =====================
+  describe("Burn Function", function () {
+    it("should allow user to burn their own tokens", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Owner mints bootstrap first
+      await newToken.connect(owner).ownerMint();
+      
+      // Transfer some to user1
+      await newToken.connect(owner).transfer(user1.address, ethers.parseUnits("100", 18));
+      let balance = await newToken.balanceOf(user1.address);
+      expect(balance).to.equal(ethers.parseUnits("100", 18));
+      
+      // Burn 30 tokens
+      await newToken.connect(user1).burn(ethers.parseUnits("30", 18));
+      
+      balance = await newToken.balanceOf(user1.address);
+      expect(balance).to.equal(ethers.parseUnits("70", 18));
+    });
+
+    it("should reduce total supply when tokens are burned", async function () {
+      const [owner] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Owner mints bootstrap tokens
+      await newToken.connect(owner).ownerMint();
+      const supplyBefore = await newToken.totalSupply();
+      
+      // Burn 1 token
+      await newToken.connect(owner).burn(ethers.parseUnits("1", 18));
+      
+      const supplyAfter = await newToken.totalSupply();
+      expect(supplyAfter).to.equal(supplyBefore - ethers.parseUnits("1", 18));
+    });
+
+    it("should emit TokensBurned event with correct parameters", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.connect(owner).ownerMint();
+      await newToken.connect(owner).transfer(user1.address, ethers.parseUnits("50", 18));
+      
+      const burnAmount = ethers.parseUnits("20", 18);
+      await expect(newToken.connect(user1).burn(burnAmount))
+        .to.emit(newToken, "TokensBurned")
+        .withArgs(user1.address, burnAmount);
+    });
+
+    it("should prevent burning more tokens than user owns", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // User1 has no tokens - burning should revert
+      const tx = newToken.connect(user1).burn(ethers.parseUnits("1", 18));
+      await expect(tx).to.be.rejected;
+    });
+
+    it("should allow burning partial balance", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.connect(owner).ownerMint();
+      await newToken.connect(owner).transfer(user1.address, ethers.parseUnits("50", 18));
+      
+      // Burn partial amount
+      await newToken.connect(user1).burn(ethers.parseUnits("20", 18));
+      
+      const balance = await newToken.balanceOf(user1.address);
+      expect(balance).to.equal(ethers.parseUnits("30", 18));
+    });
+
+    it("should allow multiple burns from same user", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.connect(owner).ownerMint();
+      await newToken.connect(owner).transfer(user1.address, ethers.parseUnits("100", 18));
+      
+      // First burn
+      await newToken.connect(user1).burn(ethers.parseUnits("30", 18));
+      let balance = await newToken.balanceOf(user1.address);
+      expect(balance).to.equal(ethers.parseUnits("70", 18));
+      
+      // Second burn
+      await newToken.connect(user1).burn(ethers.parseUnits("20", 18));
+      balance = await newToken.balanceOf(user1.address);
+      expect(balance).to.equal(ethers.parseUnits("50", 18));
+    });
+
+    it("should allow owner to burn their bootstrap tokens", async function () {
+      const [owner] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Owner mints bootstrap
+      await newToken.connect(owner).ownerMint();
+      const balanceBefore = await newToken.balanceOf(owner.address);
+      
+      // Owner burns some tokens
+      const burnAmount = ethers.parseUnits("100", 18);
+      await newToken.connect(owner).burn(burnAmount);
+      
+      const balanceAfter = await newToken.balanceOf(owner.address);
+      expect(balanceAfter).to.equal(balanceBefore - burnAmount);
+    });
+  });
+
+  // ===================== EMERGENCY TOKEN RECOVERY TESTS =====================
+  describe("Emergency Token Recovery", function () {
+    it("should prevent owner from recovering MMMMM tokens", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      await newToken.connect(owner).ownerMint();
+      
+      // Attempt to recover MMMMM tokens should fail
+      await expect(newToken.connect(owner).recoverToken(newToken.target, user1.address, ethers.parseUnits("1", 18)))
+        .to.be.revertedWith("Cannot recover MMMMM tokens");
+    });
+
+    it("should prevent non-owner from calling recovery", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Non-owner tries to call recoverToken
+      await expect(newToken.connect(user1).recoverToken(ethers.ZeroAddress, user1.address, 0))
+        .to.be.revertedWithCustomError(newToken, "OwnableUnauthorizedAccount");
+    });
+
+    it("should reject recovery to zero address", async function () {
+      const [owner] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Try to recover to zero address
+      await expect(newToken.connect(owner).recoverToken(owner.address, ethers.ZeroAddress, ethers.parseUnits("1", 18)))
+        .to.be.revertedWith("Invalid recipient address");
+    });
+
+    it("should reject recovery of zero amount", async function () {
+      const [owner, user1] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Try to recover 0 amount
+      await expect(newToken.connect(owner).recoverToken(user1.address, user1.address, 0))
+        .to.be.revertedWith("Amount must be greater than 0");
+    });
+
+    it("should have recoverToken function with access control", async function () {
+      const [owner, user1, user2] = await ethers.getSigners();
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      
+      // Non-owner cannot call recoverToken
+      await expect(newToken.connect(user1).recoverToken(user1.address, user2.address, ethers.parseUnits("1", 18)))
+        .to.be.revertedWithCustomError(newToken, "OwnableUnauthorizedAccount");
+    });
+  });
+
+  // ===================== PHASE 4 VERSION TEST =====================
+  describe("Phase 4 Version", function () {
+    it("should have correct version for Phase 4", async function () {
+      const version = await token.version();
+      expect(version).to.equal("1.4.0");
     });
   });
 });
