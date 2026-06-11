@@ -161,15 +161,11 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
     
     /// @dev Legacy pause function (disabled) - use requestPause() instead
     /// @notice Pausing is now controlled via timelock mechanism
-    function pause() external pure {
-        revert("Use requestPause() for 48-hour delayed pause");
-    }
-
+    // REMOVED: Use requestPause() + executeUnpause() for 48-hour timelock pause
+    
     /// @dev Legacy unpause function (disabled) - use requestUnpause() instead
     /// @notice Unpausing is now controlled via timelock mechanism
-    function unpause() external pure {
-        revert("Use requestUnpause() for 48-hour delayed unpause");
-    }
+    // REMOVED: Use requestUnpause() + executeUnpause() for 48-hour timelock unpause
 
     function ownerMint() public onlyOwner nonReentrant whenNotPaused {
         if (ownerMinted) revert AlreadyMinted();

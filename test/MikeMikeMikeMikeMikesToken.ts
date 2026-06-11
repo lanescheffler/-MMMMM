@@ -1,6 +1,7 @@
 import { expect } from "chai";
 import { network } from "hardhat";
 
+//TODO: connect is deprecated, need to update to use hre.ethers directly
 const { ethers } = await network.connect();
 
 describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
@@ -571,19 +572,6 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
       // Non-owner executes unpause
       await newToken.connect(user1).executeUnpause();
       expect(await newToken.paused()).to.be.false;
-    });
-  });
-
-  // ===================== LEGACY PAUSE FUNCTIONS =====================
-  describe("Legacy pause() and unpause() functions", function () {
-    it("should reject direct pause() call with instruction message", async function () {
-      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      await expect(newToken.pause()).to.be.revertedWith("Use requestPause() for 48-hour delayed pause");
-    });
-
-    it("should reject direct unpause() call with instruction message", async function () {
-      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      await expect(newToken.unpause()).to.be.revertedWith("Use requestUnpause() for 48-hour delayed unpause");
     });
   });
 

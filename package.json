@@ -1,13 +1,14 @@
 {
   "name": "-mmmmm",
-  "version": "1.0.0",
-  "description": "**MMMMM** is a unique, time-based ERC-20 token that introduces gamified minting mechanics. Designed with limited minting windows, built-in scarcity, and event-based transparency, it's ideal for creative communities, collectibles, and seasonal reward systems.",
+  "version": "1.4.0",
+  "description": "MMMMM - A unique time-based ERC-20 token with gamified minting mechanics (Wednesdays & Leap Days), emergency token recovery, and deflationary burn feature. Production-ready with 48-hour pause timelock and comprehensive security.",
   "main": "index.js",
-  "directories": {
-    "test": "tests"
-  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "hardhat test",
+    "compile": "hardhat compile",
+    "deploy:sepolia": "hardhat run scripts/deploy-sepolia.ts --network sepolia",
+    "verify": "hardhat verify --network sepolia",
+    "clean": "hardhat clean"
   },
   "repository": {
     "type": "git",
