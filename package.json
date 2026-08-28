@@ -23,6 +23,7 @@
   "homepage": "https://github.com/lanescheffler/-MMMMM#readme",
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "^3.0.5",
+    "@nomicfoundation/hardhat-keystore": "^3.0.12",
     "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^3.0.1",
     "@openzeppelin/contracts": "^5.0.0",
     "@types/chai": "^4.3.20",
