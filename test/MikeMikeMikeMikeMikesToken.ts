@@ -15,6 +15,38 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   const LEAP_MINT_LIMIT = ethers.parseUnits("5", 18);
   const REGULAR_MINT_LIMIT = ethers.parseUnits("1", 18);
 
+  // Sets the next block's timestamp to an exact UTC date/time and mines it,
+  // so mint-window tests are deterministic instead of depending on the real
+  // wall-clock date the test suite happens to run on.
+  async function setTime(isoUtc: string): Promise<void> {
+    const ts = Math.floor(new Date(isoUtc).getTime() / 1000);
+    await ethers.provider.send("evm_setNextBlockTimestamp", [ts]);
+    await ethers.provider.send("evm_mine", []);
+  }
+
+  // Finds the next UTC day (from wherever the chain's clock currently is)
+  // that is neither in the hump-day window nor near a leap-day window, and
+  // moves the chain there. Used instead of a hardcoded date for tests placed
+  // after many earlier evm_increaseTime jumps, whose cumulative drift isn't
+  // known ahead of time.
+  async function setTimeToNextSafeNonHumpdayNonLeapDay(): Promise<void> {
+    const latest = await ethers.provider.getBlock("latest");
+    let t = Number(latest!.timestamp) + 86400;
+    for (;;) {
+      const d = new Date(t * 1000);
+      const dow = d.getUTCDay(); // 0=Sun..6=Sat
+      const month = d.getUTCMonth() + 1;
+      const day = d.getUTCDate();
+      const isHumpdayish = dow === 2 || dow === 3 || dow === 4;
+      const isLeapish = (month === 2 && day >= 27) || (month === 3 && day === 1);
+      if (!isHumpdayish && !isLeapish) {
+        await setTime(d.toISOString());
+        return;
+      }
+      t += 86400;
+    }
+  }
+
   before(async () => {
     [owner, user1, user2] = await ethers.getSigners();
 
@@ -166,32 +198,50 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
   // ===================== HUMPDAY MINTING TESTS =====================
   describe("humpdayMint()", function () {
-    it("should succeed on Wednesday globally", async function () {
+    it("should succeed during the Tuesday-afternoon portion of the window", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-
-      if (isHumpday) {
-        const tx = await newToken.connect(user1).humpdayMint();
-        await expect(tx).to.emit(newToken, "TokensMinted");
-      } else {
-        await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "HumpdayOnly");
-      }
+      await setTime("2027-01-05T13:00:00Z"); // Tuesday, 13:00 UTC
+      expect(await newToken.isGlobalHumpday()).to.equal(true);
+      const tx = await newToken.connect(user1).humpdayMint();
+      await expect(tx).to.emit(newToken, "TokensMinted").withArgs(user1.address, REGULAR_MINT_LIMIT, false);
+      expect(await newToken.balanceOf(user1.address)).to.equal(REGULAR_MINT_LIMIT);
     });
 
-    it("should prevent non-EOA (contract) from minting", async function () {
-      const attackerContract = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      expect(attackerContract.target).to.not.equal(owner.address);
+    it("should succeed on Wednesday and reject a second mint the same week", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await setTime("2027-01-06T12:00:00Z"); // Wednesday
+      expect(await newToken.isGlobalHumpday()).to.equal(true);
+      const tx = await newToken.connect(user1).humpdayMint();
+      await expect(tx).to.emit(newToken, "TokensMinted").withArgs(user1.address, REGULAR_MINT_LIMIT, false);
+      await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "AlreadyMinted");
     });
 
-    it("should limit user to 1 token per week on regular Wednesday", async function () {
+    // The tx.origin == msg.sender gate was removed in v1.6.0: it blocked
+    // smart-contract wallets (Safe, ERC-4337 accounts) from ever minting
+    // without meaningfully preventing Sybil minting (many distinct EOAs
+    // could already do that). A contract caller should now mint normally.
+    it("should allow a smart-contract wallet to mint on its own behalf", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-      const isLeapDay = await newToken.isGlobalLeapDay();
+      const caller = await ethers.deployContract("MintCaller");
+      await setTime("2027-01-06T15:00:00Z"); // still Wednesday
 
-      if (isHumpday && !isLeapDay) {
-        await newToken.connect(user1).humpdayMint();
-        await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "AlreadyMinted");
-      }
+      await caller.mintOnBehalfOfSelf(newToken.target);
+      expect(await newToken.balanceOf(caller.target)).to.equal(REGULAR_MINT_LIMIT);
+    });
+
+    it("should succeed during the Thursday-morning portion of the window", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await setTime("2027-01-07T13:00:00Z"); // Thursday, before 14:00 UTC cutoff
+      expect(await newToken.isGlobalHumpday()).to.equal(true);
+      await newToken.connect(user1).humpdayMint();
+      expect(await newToken.balanceOf(user1.address)).to.equal(REGULAR_MINT_LIMIT);
+    });
+
+    it("should revert HumpdayOnly outside the hump-day window", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      await setTime("2027-01-08T12:00:00Z"); // Friday
+      expect(await newToken.isGlobalHumpday()).to.equal(false);
+      await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "HumpdayOnly");
     });
 
     it("should track user minting per week", async function () {
@@ -200,46 +250,119 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
       expect(userMinted).to.equal(0n);
     });
 
-    it("should emit TokensMinted event", async function () {
-      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-      if (isHumpday) {
-        const tx = await newToken.connect(user1).humpdayMint();
-        await expect(tx).to.emit(newToken, "TokensMinted");
-      }
-    });
-
     it("should enforce weekly cap of 555.555 tokens", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
       const humpdayState = await newToken.humpdayState();
       expect(humpdayState.minted).to.equal(0n);
     });
+
+    // Regression test for a fixed bug: humpdayState.minted (the global weekly
+    // cap counter) used to reset every time block.timestamp crossed a UTC
+    // calendar-day boundary, which happens up to 3 times within one hump-week
+    // (Tue->Wed->Thu), instead of once per week. It should now accumulate
+    // across the whole window and only reset when a new week's Wednesday begins.
+    it("should accumulate the weekly cap across Tue/Wed/Thu instead of resetting each UTC day", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const [, u1, u2, u3] = await ethers.getSigners();
+
+      await setTime("2027-01-12T13:00:00Z"); // Tuesday afternoon
+      await newToken.connect(u1).humpdayMint();
+      let state = await newToken.humpdayState();
+      expect(state.minted).to.equal(REGULAR_MINT_LIMIT);
+      const anchorAfterTue = state.resetBlock;
+
+      await setTime("2027-01-13T00:30:00Z"); // crosses into Wednesday (new UTC day)
+      await newToken.connect(u2).humpdayMint();
+      state = await newToken.humpdayState();
+      expect(state.minted).to.equal(REGULAR_MINT_LIMIT * 2n);
+      expect(state.resetBlock).to.equal(anchorAfterTue); // no reset - same hump-week
+
+      await setTime("2027-01-14T00:30:00Z"); // crosses into Thursday (new UTC day)
+      await newToken.connect(u3).humpdayMint();
+      state = await newToken.humpdayState();
+      expect(state.minted).to.equal(REGULAR_MINT_LIMIT * 3n);
+      expect(state.resetBlock).to.equal(anchorAfterTue); // still no reset
+    });
+
+    // Regression test for a fixed bug: userMinted (per-user gate) was never
+    // reset for the regular Wednesday path, so a user who minted once could
+    // never mint again on any future Wednesday. It should now allow minting
+    // again on the following week.
+    it("should allow the same user to mint again on a later Wednesday", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+
+      await setTime("2027-01-20T12:00:00Z"); // Wednesday
+      await newToken.connect(user1).humpdayMint();
+      expect(await newToken.balanceOf(user1.address)).to.equal(REGULAR_MINT_LIMIT);
+
+      await setTime("2027-01-27T12:00:00Z"); // following Wednesday, +7 days
+      await newToken.connect(user1).humpdayMint();
+      expect(await newToken.balanceOf(user1.address)).to.equal(REGULAR_MINT_LIMIT * 2n);
+    });
   });
 
   // ===================== LEAP DAY TESTS =====================
   describe("Leap Day Special Mechanics", function () {
-    it("should allow 5 tokens per user on leap day", async function () {
-      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isLeapDay = await newToken.isGlobalLeapDay();
-      const isHumpday = await newToken.isGlobalHumpday();
-
-      if (isLeapDay && isHumpday) {
-        const tx = await newToken.connect(user1).humpdayMint();
-        const balance = await newToken.balanceOf(user1.address);
-        expect(balance).to.equal(LEAP_MINT_LIMIT);
-      }
-    });
-
     it("should have no global cap on leap day", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
       const leapLimit = await newToken.LEAP_MINT_LIMIT();
       expect(leapLimit).to.equal(LEAP_MINT_LIMIT);
     });
 
-    it("should have 18-hour extended window", async function () {
+    // Regression test for a fixed bug: isGlobalLeapDay() called
+    // BokkyPooBahsDateTimeLibrary.isLeapYear(uint16(year)) - but that library
+    // function expects a Unix TIMESTAMP, not a bare year. Passing "2028" as a
+    // timestamp resolves to 1970-01-01, so isGlobalLeapDay() always returned
+    // false, for every year, making the leap-day event entirely unreachable.
+    it("should detect leap day even when Feb 29 is not a Wednesday (overlapping case)", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isLeapDay = await newToken.isGlobalLeapDay();
-      expect(typeof isLeapDay).to.equal("boolean");
+      const [, u1] = await ethers.getSigners();
+
+      // Feb 29 2028 is a Tuesday - overlaps the humpday window from 12:00 UTC.
+      await setTime("2028-02-29T13:00:00Z");
+      expect(await newToken.isGlobalLeapDay()).to.equal(true);
+      expect(await newToken.isGlobalHumpday()).to.equal(true);
+
+      const tx = await newToken.connect(u1).humpdayMint();
+      await expect(tx).to.emit(newToken, "TokensMinted").withArgs(u1.address, LEAP_MINT_LIMIT, true);
+      expect(await newToken.balanceOf(u1.address)).to.equal(LEAP_MINT_LIMIT);
+
+      // Same hump-week, now on plain Wednesday (Mar 1, past the leap window,
+      // so isGlobalLeapDay() is false but isGlobalHumpday() is true): a
+      // regular-mint attempt by the same user should be blocked so they can't
+      // claim both the leap reward and the regular reward in one week.
+      await setTime("2028-03-01T20:00:00Z");
+      expect(await newToken.isGlobalLeapDay()).to.equal(false);
+      expect(await newToken.isGlobalHumpday()).to.equal(true);
+      await expect(newToken.connect(u1).humpdayMint()).to.be.revertedWithCustomError(newToken, "AlreadyMinted");
+    });
+
+    // This is the case that mattered most: when Feb 29 falls on a day with
+    // ZERO overlap with the Tue/Wed/Thu humpday window (e.g. a Sunday or
+    // Friday), the old code's `if (!isGlobalHumpday()) revert HumpdayOnly();`
+    // gate rejected every call before isGlobalLeapDay() was ever consulted -
+    // silently disabling the leap-day event for roughly half of all leap years.
+    it("should mint on leap day with zero overlap with any humpday window, across multiple leap years", async function () {
+      const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
+      const [, , u2] = await ethers.getSigners();
+
+      // Feb 29 2032 is a Sunday - no overlap with Tue/Wed/Thu at all.
+      await setTime("2032-02-29T12:00:00Z");
+      expect(await newToken.isGlobalHumpday()).to.equal(false);
+      expect(await newToken.isGlobalLeapDay()).to.equal(true);
+      await newToken.connect(u2).humpdayMint();
+      expect(await newToken.balanceOf(u2.address)).to.equal(LEAP_MINT_LIMIT);
+
+      // A second mint in the same leap year must still be rejected.
+      await expect(newToken.connect(u2).humpdayMint()).to.be.revertedWithCustomError(newToken, "LeapLimitExceeded");
+
+      // Feb 29 2036 is a Friday - also zero overlap. A new leap year should
+      // let the same user mint again.
+      await setTime("2036-02-29T12:00:00Z");
+      expect(await newToken.isGlobalHumpday()).to.equal(false);
+      expect(await newToken.isGlobalLeapDay()).to.equal(true);
+      await newToken.connect(u2).humpdayMint();
+      expect(await newToken.balanceOf(u2.address)).to.equal(LEAP_MINT_LIMIT * 2n);
     });
   });
 
@@ -288,7 +411,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
     it("should have correct version", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.4.0");
+      expect(version).to.equal("1.6.0");
     });
   });
 
@@ -368,29 +491,23 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Edge Cases", function () {
     it("should handle multiple users minting in same week", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-      const isLeapDay = await newToken.isGlobalLeapDay();
+      await setTime("2036-03-05T12:00:00Z"); // Wednesday
 
-      if (isHumpday && !isLeapDay) {
-        await newToken.connect(user1).humpdayMint();
-        const balance1 = await newToken.balanceOf(user1.address);
-        expect(balance1).to.equal(REGULAR_MINT_LIMIT);
+      await newToken.connect(user1).humpdayMint();
+      const balance1 = await newToken.balanceOf(user1.address);
+      expect(balance1).to.equal(REGULAR_MINT_LIMIT);
 
-        await newToken.connect(user2).humpdayMint();
-        const balance2 = await newToken.balanceOf(user2.address);
-        expect(balance2).to.equal(REGULAR_MINT_LIMIT);
-      }
+      await newToken.connect(user2).humpdayMint();
+      const balance2 = await newToken.balanceOf(user2.address);
+      expect(balance2).to.equal(REGULAR_MINT_LIMIT);
     });
 
     it("should prevent same user from minting twice", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-      const isLeapDay = await newToken.isGlobalLeapDay();
+      await setTime("2036-03-06T12:00:00Z"); // Thursday, still within window
 
-      if (isHumpday && !isLeapDay) {
-        await newToken.connect(user1).humpdayMint();
-        await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "AlreadyMinted");
-      }
+      await newToken.connect(user1).humpdayMint();
+      await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "AlreadyMinted");
     });
 
     it("should handle zero balance correctly", async function () {
@@ -620,7 +737,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Version and Utility Functions", function () {
     it("should return correct version string", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.4.0");
+      expect(version).to.equal("1.6.0");
     });
 
     it("should have correct total supply after owner mint", async function () {
@@ -720,12 +837,11 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
     it("should reject minting when not humpday or leap day", async function () {
       const newToken = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
-      const isHumpday = await newToken.isGlobalHumpday();
-      const isLeapDay = await newToken.isGlobalLeapDay();
-      
-      if (!isHumpday && !isLeapDay) {
-        await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "HumpdayOnly");
-      }
+      await setTimeToNextSafeNonHumpdayNonLeapDay();
+
+      expect(await newToken.isGlobalHumpday()).to.equal(false);
+      expect(await newToken.isGlobalLeapDay()).to.equal(false);
+      await expect(newToken.connect(user1).humpdayMint()).to.be.revertedWithCustomError(newToken, "HumpdayOnly");
     });
   });
 
@@ -950,7 +1066,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Phase 4 Version", function () {
     it("should have correct version for Phase 4", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.4.0");
+      expect(version).to.equal("1.6.0");
     });
   });
 });

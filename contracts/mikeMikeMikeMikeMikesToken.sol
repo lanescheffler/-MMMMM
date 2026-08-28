@@ -3,13 +3,12 @@ pragma solidity 0.8.30;
 
 import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/utils/Pausable.sol";
 import "./dateTime/BokkyPooBahsDateTimeLibrary.sol";
 
-/// @notice Caller is a contract, not an EOA
-error OnlyEOA();
 /// @notice User has already minted their weekly token
 error AlreadyMinted();
 /// @notice Minting is only allowed on Wednesdays or leap day
@@ -20,6 +19,8 @@ error LeapLimitExceeded();
 error WeeklyLimitExceeded();
 
 contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, ReentrancyGuard {
+    using SafeERC20 for IERC20;
+
     // ===================== Constants =====================
     /// @notice Weekly Wednesday mint cap: 555.555 tokens (18 decimals)
     uint256 public constant HUMP_DAY_LIMIT = 555_555 * 10**15;
@@ -55,13 +56,20 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
     /// @notice Current weekly minting state (reset every Wednesday)
     HumpdayState public humpdayState;
     
-    /// @notice Per-user minting tracking for the current period
-    ///         - Regular Wednesday: tracks 1 token (0 or REGULAR_MINT_LIMIT)
-    ///         - Leap day: tracks 5 tokens (0 or LEAP_MINT_LIMIT)
-    ///         - Resets weekly on Wednesday boundary for regular mints
-    ///         - Resets every leap year for leap day mints
+    /// @notice Per-user record of the amount minted in their most recent mint
+    ///         - Regular Wednesday: REGULAR_MINT_LIMIT after a regular mint
+    ///         - Leap day: LEAP_MINT_LIMIT after a leap-day mint
+    ///         @dev Informational only; eligibility is gated by userMintWeek /
+    ///              userLeapYearMinted below, not by this value.
     mapping(address => uint256) public userMinted;
-    
+
+    /// @notice Hump-week anchor (see currentHumpWeekAnchor()) of the last week
+    ///         each user claimed a regular Wednesday mint in
+    ///         @dev A new anchor value each week allows minting again; also set
+    ///              by a leap-day mint that overlaps a humpday window, so a user
+    ///              cannot claim both the leap and regular reward in one week.
+    mapping(address => uint256) public userMintWeek;
+
     /// @notice Tracks the leap year each user last minted on (for resetting per leap year)
     ///         When a new leap year arrives (4 years later), users can mint again
     mapping(address => uint256) public userLeapYearMinted;
@@ -197,9 +205,8 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
         require(to != address(0), "Invalid recipient address");
         require(amount > 0, "Amount must be greater than 0");
         
-        // Transfer tokens using the standard ERC20 transfer function
-        bool success = IERC20(token).transfer(to, amount);
-        require(success, "Token transfer failed");
+        // SafeERC20 also handles non-standard tokens that don't return a bool
+        IERC20(token).safeTransfer(to, amount);
         
         emit TokenRecovered(token, to, amount);
     }
@@ -240,72 +247,107 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
     ///        - March 1 00:00 UTC → Mar 1 17:59 UTC (covers UTC-12 to UTC-1)
     /// @return bool True if within leap day window and leap year, false otherwise
     function isGlobalLeapDay() public view returns (bool) {
-        (uint year, uint month, uint day) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
+        (, uint month, uint day) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
         uint256 hour = BokkyPooBahsDateTimeLibrary.getHour(block.timestamp);
 
-        if (!BokkyPooBahsDateTimeLibrary.isLeapYear(uint16(year))) return false;
+        if (!BokkyPooBahsDateTimeLibrary.isLeapYear(block.timestamp)) return false;
         return (month == 2 && day == 29) || 
                (month == 2 && day == 28 && hour >= LEAP_DAY_BUFFER_HOURS) || 
                (month == 3 && day == 1 && hour < LEAP_DAY_BUFFER_HOURS);
     }
 
     // ===================== Core Minting Logic =====================
-    /// @notice Resets weekly minting counters when crossing Wednesday boundary
-    /// @dev Only resets on Wednesdays (isGlobalHumpday). Tracks by day offset (block.timestamp / 1 days)
-    ///      to reset once per UTC day transition. Emits HumpdayReset and HumpdayStateUpdate events.
-    function resetHumpdayLimit() internal {
+    /// @notice Computes a stable identifier for the current hump-week window
+    /// @dev isGlobalHumpday() is true across three different UTC calendar days
+    ///      (Tuesday afternoon, all Wednesday, Thursday morning) so that every
+    ///      timezone sees a Wednesday. This anchors all three to the epoch day
+    ///      number of that window's actual Wednesday, so weekly resets and
+    ///      per-user gating happen once per week instead of once per UTC day.
+    ///      Only meaningful while isGlobalHumpday() is true.
+    function currentHumpWeekAnchor() internal view returns (uint256) {
         uint256 currentBlockDay = block.timestamp / 1 days;
-        if (currentBlockDay != humpdayState.resetBlock && isGlobalHumpday()) {
+        uint256 dow = BokkyPooBahsDateTimeLibrary.getDayOfWeek(block.timestamp);
+        if (dow == 2) return currentBlockDay + 1; // Tuesday -> this week's Wednesday
+        if (dow == 4) return currentBlockDay - 1; // Thursday -> this week's Wednesday
+        return currentBlockDay; // Wednesday itself
+    }
+
+    /// @notice Resets weekly minting counters when crossing into a new hump-week
+    /// @dev Only resets on Wednesdays (isGlobalHumpday). Tracks by hump-week anchor
+    ///      (see currentHumpWeekAnchor) so the cap resets once per week rather than
+    ///      once per UTC day within the Tue/Wed/Thu window. Emits HumpdayReset and
+    ///      HumpdayStateUpdate events.
+    function resetHumpdayLimit() internal {
+        if (!isGlobalHumpday()) return;
+        uint256 weekAnchor = currentHumpWeekAnchor();
+        if (weekAnchor != humpdayState.resetBlock) {
             humpdayState = HumpdayState({
                 minted: 0,
                 lastTimestamp: block.timestamp,
-                resetBlock: currentBlockDay
+                resetBlock: weekAnchor
             });
-            emit HumpdayReset(currentBlockDay);
-            emit HumpdayStateUpdate(0, block.timestamp, currentBlockDay);
+            emit HumpdayReset(weekAnchor);
+            emit HumpdayStateUpdate(0, block.timestamp, weekAnchor);
         }
     }
 
-    /// @notice Allows EOA users to mint tokens on Wednesdays or leap day (once per period per user)
-    /// @dev Access Control: tx.origin == msg.sender (EOA-only, no contract calls)
+    /// @notice Allows any address (including smart-contract wallets) to mint
+    ///         tokens on Wednesdays or leap day (once per period per caller)
+    /// @dev Access Control: none beyond the mint-window and per-period checks
+    ///      below - callable by EOAs and contracts alike (e.g. Safe, ERC-4337
+    ///      smart accounts). Prior versions required tx.origin == msg.sender,
+    ///      which blocked all smart-contract-wallet users; that check was
+    ///      removed since it did not meaningfully deter Sybil minting (an
+    ///      attacker can already mint from many distinct EOAs) while
+    ///      permanently excluding legitimate smart-account users.
     ///      Revert Conditions:
-    ///        - OnlyEOA: Contract tried to call (not an EOA)
-    ///        - HumpdayOnly: Not Wednesday or leap day
-    ///        - AlreadyMinted: User already minted this period
-    ///        - LeapLimitExceeded: Leap day and user exceeded 5 token limit
+    ///        - HumpdayOnly: Not Wednesday and not leap day
+    ///        - AlreadyMinted: Caller already minted this hump-week
+    ///        - LeapLimitExceeded: Leap day and caller exceeded 5 token limit
     ///        - WeeklyLimitExceeded: Regular Wednesday and 555.555 weekly cap exceeded
     ///      Minting Logic:
-    ///        - Leap Day (Feb 29, ±18hrs): 5 tokens max per user, no global cap
-    ///        - Regular Wednesday: 1 token per user, 555.555 tokens weekly cap
+    ///        - Leap Day (Feb 29, ±18hrs): 5 tokens max per caller, no global cap.
+    ///          Independent of Wednesday - leap day is checked even when it falls
+    ///          on a day isGlobalHumpday() would otherwise reject.
+    ///        - Regular Wednesday: 1 token per caller, resets every hump-week,
+    ///          555.555 tokens weekly cap
     ///      Protection: nonReentrant (prevents reentrancy attacks), whenNotPaused (respects pause state)
     ///      Events: TokensMinted (amount, isLeapDay flag)
     function humpdayMint() public nonReentrant whenNotPaused {
-        if (tx.origin != msg.sender) revert OnlyEOA();
-        if (!isGlobalHumpday()) revert HumpdayOnly();
+        bool leapDay = isGlobalLeapDay();
+        bool humpday = isGlobalHumpday();
+        if (!humpday && !leapDay) revert HumpdayOnly();
         resetHumpdayLimit();
 
-        if (isGlobalLeapDay()) {
+        if (leapDay) {
             // Leap Day: 5 tokens max per user, NO TOTAL CAP, resets every leap year
             (uint year, , ) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
-            
+
             // Reset if user last minted in a different leap year (allows minting on every leap year)
             if (userLeapYearMinted[msg.sender] != year) {
                 userMinted[msg.sender] = 0;
                 userLeapYearMinted[msg.sender] = year;
             }
-            
+
             if (userMinted[msg.sender] >= LEAP_MINT_LIMIT) {
                 revert LeapLimitExceeded();
             }
             userMinted[msg.sender] = LEAP_MINT_LIMIT;
+            if (humpday) {
+                // Leap day overlaps this week's Wednesday window: also mark the
+                // week used so this address can't claim the regular mint too.
+                userMintWeek[msg.sender] = currentHumpWeekAnchor();
+            }
             _mint(msg.sender, LEAP_MINT_LIMIT);
             emit TokensMinted(msg.sender, LEAP_MINT_LIMIT, true);
         } else {
-            // Normal Wednesday: 1 token per user, 555.555 total cap
-            if (userMinted[msg.sender] > 0) revert AlreadyMinted();
+            // Normal Wednesday: 1 token per user per hump-week, 555.555 weekly cap
+            uint256 weekAnchor = currentHumpWeekAnchor();
+            if (userMintWeek[msg.sender] == weekAnchor) revert AlreadyMinted();
             if (humpdayState.minted + REGULAR_MINT_LIMIT > HUMP_DAY_LIMIT) {
                 revert WeeklyLimitExceeded();
             }
+            userMintWeek[msg.sender] = weekAnchor;
             userMinted[msg.sender] = REGULAR_MINT_LIMIT;
             humpdayState.minted += REGULAR_MINT_LIMIT;
             _mint(msg.sender, REGULAR_MINT_LIMIT);
@@ -315,6 +357,6 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
 
     // ===================== Utility =====================
     function version() public pure returns (string memory) {
-        return "1.4.0"; // Phase 4: Added burn function and emergency token recovery
+        return "1.6.0"; // Removed tx.origin EOA gate: smart-contract wallets can now mint
     }
 }
