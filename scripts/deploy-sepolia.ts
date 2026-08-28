@@ -1,5 +1,6 @@
 import hre from "hardhat";
 import "@nomicfoundation/hardhat-toolbox-mocha-ethers";
+import * as readline from "node:readline/promises";
 
 interface DeploymentResult {
   address: string;
@@ -16,7 +17,11 @@ interface ContractInfo {
 }
 
 class SepoliaDeployer {
-  private ethers = (hre as any).ethers;
+  private ethers: any;
+
+  constructor(ethersInstance: any) {
+    this.ethers = ethersInstance;
+  }
 
   async checkBalance(): Promise<void> {
     const [deployer] = await this.ethers.getSigners();
@@ -167,10 +172,45 @@ class SepoliaDeployer {
   }
 }
 
+// Bootstrap ownerMint() is a one-time, irreversible on-chain action. Skippable
+// with --yes/-y (or DEPLOY_CONFIRM=yes) for non-interactive/CI use, but never
+// silently auto-approved on mainnet.
+async function confirmOwnerMint(networkName: string): Promise<boolean> {
+  const autoApprove =
+    process.argv.includes("--yes") ||
+    process.argv.includes("-y") ||
+    process.env.DEPLOY_CONFIRM === "yes";
+
+  if (networkName === "mainnet") {
+    console.log("⚠️  You are about to call ownerMint() on MAINNET.");
+    console.log("⚠️  This mints the full 555.555 token bootstrap supply and cannot be undone.\n");
+    if (autoApprove) {
+      throw new Error(
+        "Refusing to auto-approve ownerMint() on mainnet via --yes/DEPLOY_CONFIRM. Confirm interactively instead."
+      );
+    }
+  } else if (autoApprove) {
+    return true;
+  }
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await rl.question(
+      `Proceed with ownerMint() on "${networkName}"? Type "yes" to continue: `
+    );
+    return answer.trim().toLowerCase() === "yes";
+  } finally {
+    rl.close();
+  }
+}
+
 async function main() {
   console.log("🚀 Deploying MMMMM Token to Sepolia Testnet...\n");
 
-  const deployer = new SepoliaDeployer();
+  // Use Hardhat 3 async pattern
+  const { ethers, networkName } = await hre.network.connect();
+
+  const deployer = new SepoliaDeployer(ethers);
 
   // Check balance
   await deployer.checkBalance();
@@ -179,10 +219,17 @@ async function main() {
   const deployment = await deployer.deployContract();
 
   // Initialize with ownerMint
+  const confirmed = await confirmOwnerMint(networkName);
+  if (!confirmed) {
+    console.log("\n⏭️  Skipping ownerMint(). Contract is deployed but has zero supply.");
+    console.log(`📍 Contract Address: ${deployment.address}`);
+    console.log(`   Call ownerMint() manually later once you're ready.\n`);
+    return;
+  }
   await deployer.initializeContract(deployment.address);
 
   // Get contract info
-  const [signer] = await (deployer as any).ethers.getSigners();
+  const [signer] = await ethers.getSigners();
   const info = await deployer.getContractInfo(deployment.address);
 
   // Print summary
