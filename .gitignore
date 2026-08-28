@@ -7,17 +7,23 @@
 # pnpm deploy output
 /bundle
 
-# Hardhat Build Artifacts
-/artifacts
+# Hardhat Build Artifacts (matches nested contracts/**/artifacts too)
+artifacts/
 
 # Hardhat compilation (v2) support directory
-/cache
+cache/
 
 # Typechain output
 /types
 
 # Hardhat coverage reports
 /coverage
+
+# Hardhat dependency resolution cache (npm:/github: import specifiers)
+/.deps
+
+# Hardhat EDR persisted network state
+/.states
 
 # macOS system files
 .DS_Store
