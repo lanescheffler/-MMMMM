@@ -1,7 +1,106 @@
 # MMMMM Token - Changelog
 
 All notable changes to this project are documented here.  
-**Current Version:** 1.4.0 (Production-Ready)
+**Current Version:** 1.6.0
+
+---
+
+## [Unreleased] - Repo cleanup - 2026-08-27
+
+No contract behavior changed; this is repository hygiene only.
+
+### 🧹 Removed
+
+- ~35MB of build artifacts that were accidentally tracked in git instead of
+  gitignored: `artifacts/` (root), `contracts/artifacts/`,
+  `contracts/dateTime/artifacts/`, and `tests/artifacts/` (21MB of orphaned
+  output for `.sol` test files already deleted in the v1.4.0 cleanup - the
+  `tests/` directory had no source left, only leftover output).
+- `ignition/modules/Counter.ts` - referenced a `Counter` contract deleted in
+  the v1.4.0 cleanup; broken/unrunnable as it stood.
+- `contracts/dateTime/TestDateTime.sol` and
+  `contracts/dateTime/BokkyPooBahsDateTimeContract.sol` - example/demo
+  contracts bundled with the vendored date library, not imported by the
+  token contract, any script, or any test.
+- `.deps/` (3.0MB) - vendored dependency source from an abandoned experiment
+  with Hardhat 3's `npm:`/`github:` import resolution; verified the project
+  compiles all Solidity files without it (dependencies actually resolve
+  through `node_modules`).
+- `.states/` (4.8MB) - stale local EDR network-state snapshots dated
+  Nov 2025, untouched by any compile/test run and not read by any config.
+
+### 🔧 Fixed
+
+- `.gitignore` only excluded `/artifacts` and `/cache` at the repo root, so
+  nested build-output directories under `contracts/` and `tests/` slipped
+  through. Broadened to `artifacts/` and `cache/` (match anywhere), and
+  added `.deps` and `.states`.
+- README's "Project Structure" section referenced several already-deleted
+  files (`deploy_with_ethers.ts`, `deploy_with_web3.ts`,
+  `tests/token_test.sol`, a `docs/` folder that doesn't exist) and omitted
+  files that do exist (`scripts/test-sepolia.ts`, `contracts/mocks/`, most
+  of the root-level documentation). Rewritten to match the actual tree.
+
+---
+
+## [1.6.0] - 2026-08-26
+
+### 🔄 Changed (Access control)
+
+- **Removed the `tx.origin == msg.sender` (`OnlyEOA`) gate on `humpdayMint()`.**
+  It permanently blocked smart-contract wallets (Safe, ERC-4337 accounts)
+  from ever minting, while not meaningfully preventing Sybil minting - an
+  attacker could already mint from any number of distinct EOAs regardless of
+  this check. Any address, EOA or contract, can now call `humpdayMint()`.
+- Added `contracts/mocks/MintCaller.sol`, a minimal test helper, and a test
+  proving a contract caller mints successfully.
+
+---
+
+## [1.5.0] - 2026-08-26
+
+### 🐛 Fixed (Critical mint-logic bugs)
+
+- **Weekly regular mint never reset per user.** `userMinted` was set once on a
+  user's first regular Wednesday mint and never cleared, so `humpdayMint()`
+  reverted with `AlreadyMinted` for that address on every subsequent
+  Wednesday. Fixed by gating regular mints on a new `userMintWeek` mapping
+  keyed to the current hump-week, which naturally advances every week.
+- **Global weekly cap (`humpdayState.minted`) reset up to 3x per hump-week.**
+  `resetHumpdayLimit()` reset whenever the UTC calendar day changed, but the
+  hump-day window spans three UTC days (Tue afternoon → Wed → Thu morning),
+  so the 555.555-token cap could reset once per day within that window
+  instead of once per week. Fixed by keying resets off a stable per-week
+  anchor (`currentHumpWeekAnchor()`) instead of the raw day offset.
+- **`isGlobalLeapDay()` always returned `false`.** It called
+  `BokkyPooBahsDateTimeLibrary.isLeapYear(uint16(year))`, but that library
+  function expects a Unix *timestamp*, not a bare year - passing e.g. `2028`
+  resolved to 1970-01-01, which is never a leap year. This made the leap-day
+  mint event completely unreachable. Fixed by calling
+  `isLeapYear(block.timestamp)`.
+- **Leap-day minting was additionally gated behind `isGlobalHumpday()`,**
+  meaning even with the above fixed, leap-day minting only worked in leap
+  years where Feb 29 happened to fall in the Tue/Wed/Thu window (roughly half
+  of all leap years). `humpdayMint()` now accepts the leap-day path
+  independently of humpday status.
+- Added `userMintWeek` bookkeeping so a user can't claim both the leap-day
+  reward and the regular Wednesday reward in a week where the two overlap.
+- `recoverToken()` now uses OpenZeppelin `SafeERC20.safeTransfer` instead of
+  a raw `IERC20.transfer` + bool check, for compatibility with non-standard
+  ERC20 tokens.
+
+### 🧪 Tests
+
+- Rewrote the humpday/leap-day test sections to use deterministic
+  `evm_setNextBlockTimestamp` time travel instead of branching on the real
+  wall-clock date at test-run time (the old pattern silently skipped most
+  assertions on any day the suite wasn't run on a Wednesday, and never
+  exercised a multi-week or cross-day-boundary mint - exactly the paths where
+  the bugs above lived).
+- Added explicit regression tests: same-user mint on a later Wednesday,
+  weekly-cap accumulation across Tue/Wed/Thu, leap-day mint on non-Wednesday
+  and zero-overlap leap years, and no-double-dip between leap and regular
+  mints in an overlapping week.
 
 ---
 

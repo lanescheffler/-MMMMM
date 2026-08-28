@@ -1,7 +1,7 @@
 # MMMMM Token (MikeMikeMikeMikeMikesToken)
 
-**Version:** 1.3.0  
-**Status:** Production-Ready for Sepolia Testnet  
+**Version:** 1.6.0  
+**Status:** Fixed critical mint-logic bugs and opened minting to smart-contract wallets (see [CHANGELOG.md](./CHANGELOG.md)) - redeploy to Sepolia required  
 **Network:** Sepolia Testnet (Primary), Ethereum Mainnet (Configured)
 
 ---
@@ -32,7 +32,7 @@ MMMMM is a time-gated gamified ERC20 token featuring:
 # Install dependencies
 npm install
 
-# Run 75 comprehensive tests (100% passing)
+# Run 89 comprehensive tests (100% passing)
 npx hardhat test
 
 # Deploy to Sepolia (see DEPLOYMENT.md)
@@ -60,7 +60,7 @@ node scripts/deploy-sepolia.ts
 
 ### Regular Wednesday Minting
 - **When:** Every Wednesday globally (covers UTC-12 to UTC+14)
-- **Who:** Any EOA, once per week
+- **Who:** Any address (EOA or smart-contract wallet), once per week
 - **Amount:** 1 token
 - **Global Cap:** 555.555 tokens/week
 
@@ -71,7 +71,7 @@ await token.connect(user).humpdayMint();
 
 ### Leap Day Special Event
 - **When:** February 29 ±18 hours (Feb 28 18:00 → Mar 1 17:59 UTC)
-- **Who:** Any EOA, once per leap year
+- **Who:** Any address (EOA or smart-contract wallet), once per leap year
 - **Amount:** 5 tokens
 - **Global Cap:** Unlimited
 
@@ -121,8 +121,11 @@ await token.executeUnpause();
 ### 3. **Reentrancy Protection**
 All minting protected with nonReentrant guards.
 
-### 4. **EOA-Only Minting**
-Smart contracts cannot exploit minting via `tx.origin == msg.sender` check.
+### 4. **Open to Smart-Contract Wallets**
+As of v1.6.0, `humpdayMint()` has no `tx.origin` gate, so Safe/ERC-4337 smart
+accounts can mint just like EOAs (the gate was removed - it blocked
+legitimate smart-account users without meaningfully stopping Sybil minting,
+since an attacker could already mint from many distinct EOAs).
 
 ---
 
@@ -131,22 +134,28 @@ Smart contracts cannot exploit minting via `tx.origin == msg.sender` check.
 ```
 contracts/
 ├── mikeMikeMikeMikeMikesToken.sol    # Main ERC20 token
-└── dateTime/                         # DateTime helper
-    └── BokkyPooBahsDateTimeLibrary.sol
+├── dateTime/
+│   └── BokkyPooBahsDateTimeLibrary.sol
+└── mocks/
+    └── MintCaller.sol                # Test helper (contract-caller mint test)
 
 test/
-├── MikeMikeMikeMikeMikesToken.ts     # TypeScript tests (75 tests)
-└── ../tests/token_test.sol          # Solidity tests (25+ tests)
+└── MikeMikeMikeMikeMikesToken.ts     # TypeScript tests (89 tests)
 
 scripts/
-├── deploy-sepolia.ts                # Production deployment
-├── deploy_with_ethers.ts            # Ethers.js example
-└── deploy_with_web3.ts              # Web3.js example
+├── deploy-sepolia.ts                 # Production deployment
+└── test-sepolia.ts                   # Sepolia read/status helper
 
-docs/
-├── DEPLOYMENT.md                    # Sepolia deployment guide
-├── IMPROVEMENTS_COMPLETED.md        # Phase 1 changelog
-└── ARCHITECTURE.md                  # Detailed architecture
+Documentation (repo root):
+├── CHANGELOG.md
+├── ARCHITECTURE.md
+├── TOKEN_MECHANICS.md
+├── SECURITY.md
+├── SECURITY_AUDIT.md                 # historical, see banner at top
+├── AUDIT_PLAN.md                     # historical
+├── DEPLOYMENT.md
+├── SEPOLIA_TESTING.md
+└── FRONTEND_INTEGRATION.md
 
 hardhat.config.ts                    # Build configuration
 .env.local.example                   # Environment template
@@ -167,7 +176,7 @@ function ownerMint() public onlyOwner nonReentrant whenNotPaused
 function isGlobalHumpday() public view returns (bool)
 function isGlobalLeapDay() public view returns (bool)
 function getDayName() public view returns (string memory)
-function version() public pure returns (string memory) // "1.3.0"
+function version() public pure returns (string memory) // "1.6.0"
 ```
 
 ### Pause Management (Owner)
@@ -188,7 +197,7 @@ function executeUnpause() external
 
 ## Testing
 
-### Run All Tests (75 tests, 100% passing)
+### Run All Tests (89 tests, 100% passing)
 
 ```bash
 npx hardhat test
@@ -302,8 +311,7 @@ event UnpauseExecuted(uint256 executionTime);
 
 ### Custom Errors
 ```solidity
-error OnlyEOA();              // Must be externally owned account
-error AlreadyMinted();        // User already minted this period
+error AlreadyMinted();        // Caller already minted this hump-week/leap year
 error HumpdayOnly();          // Not Wednesday or leap day
 error LeapLimitExceeded();    // Exceeds 5 token leap day limit
 error WeeklyLimitExceeded();  // Exceeds 555.555 token weekly cap
@@ -330,6 +338,9 @@ error WeeklyLimitExceeded();  // Exceeds 555.555 token weekly cap
 
 | Version | Date | Changes |
 |---------|------|---------|
+| 1.6.0 | 2026-08-26 | Removed the `tx.origin` EOA gate - smart-contract wallets can now mint |
+| 1.5.0 | 2026-08-26 | Fixed weekly mint reset, weekly cap reset, and leap-day detection bugs (see CHANGELOG.md) |
+| 1.4.0 | 2026-06-10 | Burn function, emergency token recovery |
 | 1.3.0 | 2026-06-07 | Production-ready: Ownable2Step, 48-hour timelock, 75 tests |
 | 1.2.0 | 2026-06-06 | Security audit fixes |
 | 1.0.0 | 2026-06-05 | Initial release |

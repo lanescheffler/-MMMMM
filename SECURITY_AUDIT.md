@@ -1,7 +1,20 @@
 # MMMMM Token Security Audit
+
+> **⚠️ SUPERSEDED - DO NOT TREAT AS A CLEAN BILL OF HEALTH.** This audit
+> missed three real bugs in the minting logic that were confirmed by live
+> on-chain simulation and fixed in v1.5.0 (see [CHANGELOG.md](./CHANGELOG.md)):
+> `userMinted` never reset for regular Wednesday mints (so "weekly" minting
+> was actually one-time-per-address), the global weekly cap reset up to 3x
+> per hump-week instead of once, and `isGlobalLeapDay()` always returned
+> `false` due to passing a year where the date library expected a timestamp -
+> making the entire leap-day feature dead code. This document also predates
+> the burn/recovery functions and describes `pause()`/`unpause()` stub
+> functions that no longer exist in the contract. Kept for historical
+> reference only.
+
 **Auditor:** AI Code Review  
 **Date:** 2026-06-07  
-**Contract Version:** 1.3.0  
+**Contract Version:** 1.3.0 (superseded by 1.5.0)  
 **File:** `contracts/mikeMikeMikeMikeMikesToken.sol` (279 LOC)  
 **Test Suite:** `test/MikeMikeMikeMikeMikesToken.ts` (803 LOC, 75 tests)
 

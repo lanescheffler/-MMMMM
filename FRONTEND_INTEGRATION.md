@@ -500,9 +500,6 @@ const handleMintError = (error) => {
     return "Weekly minting cap reached. Try again next week!";
   }
   
-  if (error.reason === "OnlyEOA") {
-    return "Smart contracts cannot mint. Use a wallet instead.";
-  }
   
   if (error.code === "INSUFFICIENT_FUNDS") {
     return "Not enough ETH for gas fees";

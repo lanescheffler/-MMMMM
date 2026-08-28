@@ -76,7 +76,7 @@ try {
 
 | Scenario | Error Message |
 |----------|---|
-| Not a Wednesday | `OnlyEOA()` if contract calls, or `HumpdayOnly()` if wrong day |
+| Not a Wednesday or leap day | `HumpdayOnly()` |
 | Already minted this week | `AlreadyMinted()` |
 | Weekly cap reached | `WeeklyLimitExceeded()` |
 | Contract paused | `EnforcedPause()` |
@@ -108,7 +108,7 @@ if (userMinted.toString() === "0") {
 
 ### Scenario A: User Minting on Regular Wednesday
 
-**Date/Time:** Wednesday, June 12, 2026, 14:30 UTC  
+**Date/Time:** Wednesday, June 10, 2026, 14:30 UTC  
 **Participants:** Alice (EOA)  
 **Action:** Alice attempts to mint MMMMM
 
@@ -176,18 +176,26 @@ try {
 
 ---
 
-### Scenario B: Leap Day Event (February 29, 2028)
+### Scenario B: Leap Day Event (February 29, 2032)
 
-**Date/Time:** Friday, February 29, 2028, 12:00 UTC  
+**Date/Time:** Sunday, February 29, 2032, 12:00 UTC  
 **Participants:** Bob (EOA), 100 other users  
-**Special:** Leap year with bonus 5-token payout
+**Special:** Leap year with bonus 5-token payout, on a day nowhere near a Wednesday
+
+> This scenario deliberately picks a leap year where Feb 29 is a Sunday, with
+> zero overlap with the Tue/Wed/Thu hump-day window. Prior to v1.6.0,
+> `humpdayMint()` required `isGlobalHumpday()` to be true before it would even
+> check for leap day, so this exact scenario would have reverted with
+> `HumpdayOnly()` for every user - the leap-day event was unreachable in
+> years like this one. As of v1.6.0, leap day is checked independently of
+> Wednesday, so minting succeeds here despite `isGlobalHumpday()` being false.
 
 #### Step 1: Check Leap Day Status
 
 ```javascript
-const isHumpday = await token.isGlobalHumpday();      // true (Feb 29 is Wed globally)
+const isHumpday = await token.isGlobalHumpday();      // false (Sunday - no overlap with the humpday window)
 const isLeapDay = await token.isGlobalLeapDay();      // true (leap day window)
-const leapYearCount = 2028 % 4;                        // 0 = leap year
+const leapYearCount = 2032 % 4;                        // 0 = leap year
 
 console.log(`Leap day active? ${isLeapDay}`); // true
 ```
@@ -408,7 +416,6 @@ NOT LIMITED BY:
 
 LIMITED BY:
   ✓ Per-user lifetime limit (5 tokens per leap day event)
-  ✓ EOA-only check (no smart contracts)
   ✓ Pause status (if paused, cannot mint)
 
 Example: 1 million users × 5 tokens = 5 million MMMMM during leap day
@@ -589,25 +596,12 @@ console.log("✓ Minting re-enabled");
 
 ## Common Mistakes
 
-### ❌ Mistake 1: Calling humpdayMint from a Smart Contract
+> **Note (v1.6.0):** the `tx.origin == msg.sender` / `OnlyEOA()` check
+> described in earlier versions of this doc has been **removed**.
+> `humpdayMint()` is now callable from a smart contract (e.g. a Safe or
+> ERC-4337 account) just like from an EOA - see CHANGELOG.md.
 
-```solidity
-// ✗ WRONG: Contract calling token.humpdayMint()
-contract BadMinter {
-    IMMMMM token = IMMMMM(0x...);
-    
-    function attemptMint() external {
-        token.humpdayMint();  // FAILS: tx.origin != msg.sender
-    }
-}
-
-// Error: "OnlyEOA()" - Contract calls not allowed
-```
-
-**Why:** `tx.origin == msg.sender` check prevents this  
-**Solution:** Call from EOA wallet, not smart contract
-
-### ❌ Mistake 2: Trying to Mint Twice in One Week
+### ❌ Mistake 1: Trying to Mint Twice in One Week
 
 ```javascript
 // Day 1 (Wednesday): First mint succeeds
@@ -628,7 +622,7 @@ await token.connect(alice).humpdayMint();
 console.log(`Balance: 2 MMMMM`); // ✓ Works
 ```
 
-### ❌ Mistake 3: Minting on Wrong Day
+### ❌ Mistake 2: Minting on Wrong Day
 
 ```javascript
 // Thursday (NOT Wednesday or leap day)
@@ -649,7 +643,7 @@ if (isHumpday || isLeapDay) {
 }
 ```
 
-### ❌ Mistake 4: Expecting Instant Pause
+### ❌ Mistake 3: Expecting Instant Pause
 
 ```javascript
 // WRONG: Expecting immediate pause
@@ -663,7 +657,7 @@ await token.executePause();
 console.log(`Paused? ${await token.paused()}`); // true - NOW paused
 ```
 
-### ❌ Mistake 5: Transacting with Wrong Key
+### ❌ Mistake 4: Transacting with Wrong Key
 
 ```javascript
 // ✗ WRONG: Using hardcoded private key
@@ -679,20 +673,7 @@ const wallet = new ethers.Wallet(privateKey, provider);
 
 ## Troubleshooting
 
-### Q1: "OnlyEOA()" Error
-
-**Cause:** Smart contract called humpdayMint()  
-**Solution:** Call from EOA wallet (MetaMask, hardware wallet, etc.)
-
-```javascript
-// ✗ Wrong
-const result = await token.connect(smartContract).humpdayMint();
-
-// ✓ Correct
-const result = await token.connect(userEOA).humpdayMint();
-```
-
-### Q2: "HumpdayOnly()" Error
+### Q1: "HumpdayOnly()" Error
 
 **Cause:** Not Wednesday or leap day  
 **Solution:** Wait for next Wednesday or leap day event

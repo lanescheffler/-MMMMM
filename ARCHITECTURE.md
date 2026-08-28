@@ -1,6 +1,14 @@
 # MMMMM Token Architecture
 
-**Version:** 1.3.0  
+> **⚠️ PARTIALLY OUTDATED.** Written against v1.3.0. As of v1.5.0/v1.6.0 (see
+> [CHANGELOG.md](./CHANGELOG.md)): the weekly mint reset, weekly-cap reset,
+> and leap-day detection were fixed after being confirmed broken by live
+> simulation, and the `tx.origin == msg.sender` EOA-only check described
+> below has been **removed** - `humpdayMint()` is now callable by any
+> address, including smart-contract wallets. Diagrams/flows referencing that
+> check are historical.
+
+**Version:** 1.3.0 (superseded by 1.6.0)  
 **Date:** 2026-06-07  
 **Status:** Production-Ready
 

@@ -1,6 +1,14 @@
 # Security & Safety Measures
 
-**Version:** 1.3.0  
+> **⚠️ PARTIALLY OUTDATED.** This document was written against v1.3.0 and
+> predates three critical mint-logic bug fixes and one access-control change
+> in v1.5.0/v1.6.0 (see [CHANGELOG.md](./CHANGELOG.md)). In particular, every
+> reference below to "EOA-only minting" / `tx.origin == msg.sender` describes
+> a check that has since been **removed** - `humpdayMint()` is now callable
+> by any address, including smart-contract wallets. Treat the EOA-only
+> sections as historical, not current behavior.
+
+**Version:** 1.3.0 (superseded by 1.6.0)  
 **Last Updated:** 2026-06-07  
 **Status:** Production-Ready for Sepolia Testnet
 
