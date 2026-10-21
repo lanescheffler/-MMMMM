@@ -7,6 +7,7 @@
     "test": "hardhat test",
     "compile": "hardhat compile",
     "deploy:sepolia": "hardhat run scripts/deploy-sepolia.ts --network sepolia",
+    "deploy:v2:sepolia": "hardhat compile --build-profile production --no-tests && hardhat run --no-compile --build-profile production scripts/v2/deploy-v2.ts --network sepolia",
     "verify": "hardhat verify --network sepolia",
     "clean": "hardhat clean"
   },

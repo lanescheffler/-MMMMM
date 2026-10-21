@@ -25,6 +25,12 @@ cache/
 # Hardhat EDR persisted network state
 /.states
 
+# Deployment records from local simulated networks (live-network records are committed)
+/deployments/hardhatMainnet
+/deployments/hardhatOp
+/deployments/localhost
+/deployments/default
+
 # macOS system files
 .DS_Store
 .AppleDouble
