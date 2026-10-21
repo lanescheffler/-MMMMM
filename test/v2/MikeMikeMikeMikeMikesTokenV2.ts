@@ -25,6 +25,10 @@ const VESTING_ABI = [
   "function duration() view returns (uint256)",
   "function releasable(address token) view returns (uint256)",
   "function release(address token)",
+  "function pendingOwner() view returns (address)",
+  "function transferOwnership(address newOwner)",
+  "function acceptOwnership()",
+  "function renounceOwnership()",
 ];
 
 const iso = (s: string) => Math.floor(Date.parse(s) / 1000);
@@ -133,6 +137,26 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       await setTime(vStart + 730 * 86400);
       await vesting.release(token.target);
       expect(await token.balanceOf(beneficiary.address)).to.equal(OWNER_ALLOCATION);
+    });
+
+    it("protects the vesting beneficiary: no renounce, two-step transfer", async function () {
+      const { token } = await deploy();
+      const vestingAddr = await token.ownerVesting();
+      const vesting: any = new ethers.Contract(vestingAddr, VESTING_ABI, beneficiary);
+      const errors = await ethers.getContractAt("OwnerVesting", vestingAddr);
+
+      await expect(vesting.renounceOwnership()).to.be.revertedWithCustomError(errors, "RenounceDisabled");
+
+      await vesting.transferOwnership(carol.address);
+      expect(await vesting.owner()).to.equal(beneficiary.address); // not yet
+      expect(await vesting.pendingOwner()).to.equal(carol.address);
+      await vesting.connect(carol).acceptOwnership();
+      expect(await vesting.owner()).to.equal(carol.address);
+
+      await setTime(Number(await vesting.start()) + 86400);
+      await vesting.release(token.target);
+      expect(await token.balanceOf(carol.address)).to.be.gt(0n);
+      expect(await token.balanceOf(beneficiary.address)).to.equal(0n);
     });
 
     it("starts the program at the next Tuesday 10:00 UTC window", async function () {
@@ -390,8 +414,8 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       expect(await token.owner()).to.equal(bob.address);
     });
 
-    it("recovers other tokens sent by mistake, but never MMMMM", async function () {
-      const { token } = await deploy();
+    it("recovers tokens sent by mistake, including MMMMM", async function () {
+      const { token, start } = await deploy();
       const other: any = await ethers.deployContract("MikeMikeMikeMikeMikesToken");
       await other.ownerMint();
       await other.transfer(token.target, 10n * ONE);
@@ -401,10 +425,13 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
         .withArgs(other.target, owner.address, 10n * ONE);
       expect(await other.balanceOf(token.target)).to.equal(0n);
 
-      await expect(token.recoverToken(token.target, owner.address, 1n)).to.be.revertedWithCustomError(
-        token,
-        "CannotRecoverSelf"
-      );
+      await gotoWeek(start, 0);
+      await mintFor(token, alice.address);
+      await token.connect(alice).transfer(token.target, ONE);
+      await token.recoverToken(token.target, alice.address, ONE);
+      expect(await token.balanceOf(alice.address)).to.equal(ONE);
+      expect(await token.balanceOf(token.target)).to.equal(0n);
+
       await expect(token.recoverToken(other.target, ethers.ZeroAddress, 1n)).to.be.revertedWithCustomError(
         token,
         "ZeroAddress"

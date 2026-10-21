@@ -10,7 +10,7 @@ import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
-import {VestingWallet} from "@openzeppelin/contracts/finance/VestingWallet.sol";
+import {OwnerVesting} from "./OwnerVesting.sol";
 import {BokkyPooBahsDateTimeLibrary} from "../dateTime/BokkyPooBahsDateTimeLibrary.sol";
 
 /// @title MMMMM v2
@@ -108,7 +108,6 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     error AlreadyRegistered();
     error InsufficientLoyalty();
     error NothingToRelease();
-    error CannotRecoverSelf();
     error InvalidAmount();
     error RenounceDisabled();
 
@@ -126,7 +125,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         mintSigner = initialMintSigner;
         emit MintSignerUpdated(address(0), initialMintSigner);
 
-        VestingWallet vesting = new VestingWallet(
+        OwnerVesting vesting = new OwnerVesting(
             vestingBeneficiary, uint64(block.timestamp + VESTING_DELAY), uint64(VESTING_DURATION)
         );
         ownerVesting = address(vesting);
@@ -222,9 +221,11 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         _unpause();
     }
 
-    /// @notice Recovers ERC20 tokens other than MMMMM sent to this contract by mistake.
+    /// @notice Recovers ERC20 tokens, including MMMMM, sent to this contract by mistake.
+    ///         The contract never holds anyone's MMMMM by design (mints go straight to
+    ///         accounts and the owner allocation sits in OwnerVesting), so any balance
+    ///         here is a mistaken transfer.
     function recoverToken(address token, address to, uint256 amount) external onlyOwner {
-        if (token == address(this)) revert CannotRecoverSelf();
         if (to == address(0)) revert ZeroAddress();
         if (amount == 0) revert InvalidAmount();
         IERC20(token).safeTransfer(to, amount);

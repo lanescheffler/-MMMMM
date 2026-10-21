@@ -15,16 +15,45 @@ contract Handler is Test {
     address[] private actors;
     uint256[] private leapYears;
 
+    uint256 public mints;
+    uint256 public registrations;
+    uint256 public releases;
+    uint256 public burned;
+
     constructor(MikeMikeMikeMikeMikesTokenV2 t, uint256 pk) {
         token = t;
         signerPk = pk;
-        for (uint256 i = 0; i < 8; i++) {
+        for (uint256 i = 0; i < 3; i++) {
             actors.push(address(uint160(0x10000 + i)));
         }
     }
 
     function warp(uint256 secondsForward) external {
         vm.warp(block.timestamp + bound(secondsForward, 1 hours, 10 days));
+    }
+
+    /// @dev Jumps to a random point inside the next weekly window.
+    function warpIntoNextMintWindow(uint256 offset) external {
+        uint256 start = token.PROGRAM_START();
+        uint256 nextOpen = block.timestamp < start
+            ? start
+            : start + ((block.timestamp - start) / 7 days + 1) * 7 days;
+        uint256 target = nextOpen + bound(offset, 0, 50 hours - 1);
+        if (target < token.programEnd()) vm.warp(target);
+    }
+
+    /// @dev Jumps to a random point inside the next leap registration window.
+    function warpIntoNextLeapWindow(uint256 offset) external {
+        (uint256 y,,) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
+        for (uint256 year = y; year < y + 9; year++) {
+            if (!((year % 4 == 0 && year % 100 != 0) || year % 400 == 0)) continue;
+            uint256 feb29 = BokkyPooBahsDateTimeLibrary.timestampFromDate(year, 2, 29);
+            uint256 target = feb29 - 14 hours + bound(offset, 0, 50 hours - 1);
+            if (target > block.timestamp) {
+                if (target < token.programEnd()) vm.warp(target);
+                return;
+            }
+        }
     }
 
     function mint(uint256 actorSeed) external {
@@ -34,6 +63,7 @@ contract Handler is Test {
         uint256 deadline = block.timestamp + 1 hours;
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(signerPk, _digest(account, week, deadline));
         token.mint(account, deadline, abi.encodePacked(r, s, v));
+        mints++;
     }
 
     function register(uint256 actorSeed) external {
@@ -46,6 +76,7 @@ contract Handler is Test {
         if (!snapshotted) leapYears.push(year);
         vm.prank(account);
         token.registerForLeap();
+        registrations++;
     }
 
     function release(uint256 actorSeed, uint256 yearSeed) external {
@@ -55,18 +86,33 @@ contract Handler is Test {
         if (token.leapReleasable(account, year) == 0) return;
         vm.prank(account);
         token.releaseLeap(year);
+        releases++;
     }
 
     function burn(uint256 actorSeed, uint256 amount) external {
         address account = actors[actorSeed % actors.length];
         uint256 balance = token.balanceOf(account);
         if (balance == 0) return;
+        amount = bound(amount, 1, balance);
         vm.prank(account);
-        token.burn(bound(amount, 1, balance));
+        token.burn(amount);
+        burned += amount;
     }
 
     function leapYearCount() external view returns (uint256) {
         return leapYears.length;
+    }
+
+    function leapYearAt(uint256 i) external view returns (uint256) {
+        return leapYears[i];
+    }
+
+    function actorCount() external view returns (uint256) {
+        return actors.length;
+    }
+
+    function actorAt(uint256 i) external view returns (address) {
+        return actors[i];
     }
 
     function _digest(address account, uint256 week, uint256 deadline) private view returns (bytes32) {
@@ -116,6 +162,32 @@ contract MikeMikeMikeMikeMikesTokenV2InvariantTest is Test {
     function invariant_supplyNeverExceedsMinted() public view {
         assertLe(token.totalSupply(), token.totalMinted());
     }
+
+    function invariant_exactSupplyAccounting() public view {
+        assertEq(token.totalSupply() + handler.burned(), token.totalMinted());
+    }
+
+    function invariant_currentWeekNeverOverCap() public view {
+        (, uint256 week) = token.currentWeek();
+        assertLe(token.weekMinted(week), token.WEEKLY_CAP());
+    }
+
+    /// @dev Each leap's releases stay within min(pool, 5 tokens x registered Wednesdays).
+    function invariant_perLeapReleasesWithinCappedPool() public view {
+        for (uint256 i = 0; i < handler.leapYearCount(); i++) {
+            uint256 year = handler.leapYearAt(i);
+            (uint128 pool,,,, uint256 totalWeight) = token.leapEvents(year);
+            uint256 ceiling = totalWeight * token.LEAP_TOKENS_PER_WEDNESDAY();
+            uint256 effective = pool < ceiling ? pool : ceiling;
+            uint256 released;
+            for (uint256 a = 0; a < handler.actorCount(); a++) {
+                (uint128 weight, uint128 r) = token.leapClaims(year, handler.actorAt(a));
+                released += r;
+                assertLe(r, uint256(weight) * token.LEAP_TOKENS_PER_WEDNESDAY());
+            }
+            assertLe(released, effective);
+        }
+    }
 }
 
 /// @dev Invariant fuzzing ignores reverting handler calls by default, so this proves
@@ -132,24 +204,24 @@ contract MikeMikeMikeMikeMikesTokenV2HandlerSmokeTest is Test {
 
         vm.warp(token.PROGRAM_START() + 60);
         for (uint256 w = 0; w < 20; w++) {
-            for (uint256 a = 0; a < 8; a++) {
+            for (uint256 a = 0; a < 3; a++) {
                 handler.mint(a);
             }
             vm.warp(block.timestamp + 7 days);
         }
-        assertEq(token.totalWeeklyMinted(), 8 * 20 * 1e18);
+        assertEq(token.totalWeeklyMinted(), 3 * 20 * 1e18);
 
         vm.warp(LEAP_2028_REGISTRATION);
-        for (uint256 a = 0; a < 8; a++) {
+        for (uint256 a = 0; a < 3; a++) {
             handler.register(a);
         }
         assertEq(handler.leapYearCount(), 1);
         (uint128 pool,,,, uint256 totalWeight) = token.leapEvents(2028);
         assertGt(pool, 0);
-        assertEq(totalWeight, 8 * 20);
+        assertEq(totalWeight, 3 * 20);
 
         vm.warp(block.timestamp + 30 days);
-        for (uint256 a = 0; a < 8; a++) {
+        for (uint256 a = 0; a < 3; a++) {
             handler.release(a, 0);
         }
         assertGt(token.totalLeapReleased(), 0);
