@@ -53,6 +53,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     bytes32 public constant MINT_TYPEHASH = keccak256("MintAuthorization(address account,uint256 week,uint256 deadline)");
 
     /// @notice Opening time of program week 0: the first window opening at or after deployment.
+    // slither-disable-next-line naming-convention -- immutable kept in caps like the other schedule constants
     uint256 public immutable PROGRAM_START;
     /// @notice Vesting contract holding the owner allocation.
     address public immutable ownerVesting;
@@ -118,6 +119,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     {
         if (initialMintSigner == address(0) || vestingBeneficiary == address(0)) revert ZeroAddress();
 
+        // slither-disable-next-line divide-before-multiply -- intentional ceil to the next window boundary
         uint256 k = block.timestamp <= WINDOW_EPOCH ? 0 : (block.timestamp - WINDOW_EPOCH + WEEK - 1) / WEEK;
         PROGRAM_START = WINDOW_EPOCH + k * WEEK;
 
@@ -141,9 +143,11 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         if (block.timestamp > deadline) revert AuthorizationExpired();
 
         bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(MINT_TYPEHASH, account, week, deadline)));
+        // slither-disable-next-line unused-return -- errArg is diagnostic only; err and recovered are both checked
         (address recovered, ECDSA.RecoverError err,) = ECDSA.tryRecoverCalldata(digest, signature);
         if (err != ECDSA.RecoverError.NoError || recovered != mintSigner) revert InvalidAuthorization();
 
+        // slither-disable-next-line incorrect-equality -- compares week ids, not balances
         if (_lastMintWeekPlusOne[account] == week + 1) revert AlreadyMintedThisWeek();
         if (weekMinted[week] + MINT_AMOUNT > WEEKLY_CAP) revert WeeklyCapReached();
 
@@ -191,6 +195,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     /// @notice Mints the caller's vested share of a finalized leap pool.
     function releaseLeap(uint256 year) external whenNotPaused {
         uint256 amount = leapReleasable(msg.sender, year);
+        // slither-disable-next-line incorrect-equality -- zero check on a computed entitlement, not a balance
         if (amount == 0) revert NothingToRelease();
 
         leapClaims[year][msg.sender].released += uint128(amount);
@@ -238,12 +243,14 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         if (block.timestamp < PROGRAM_START) return (false, 0);
         uint256 elapsed = block.timestamp - PROGRAM_START;
         week = elapsed / WEEK;
+        // slither-disable-next-line weak-prng -- calendar arithmetic, not randomness
         open = week < LIFETIME_WEEKS && elapsed % WEEK < WINDOW_LENGTH;
     }
 
     /// @notice Whether a leap registration window is open, and its calendar year.
     function currentLeapWindow() public view returns (bool open, uint256 year) {
         (uint256 y, uint256 m, uint256 d) = BokkyPooBahsDateTimeLibrary.timestampToDate(block.timestamp);
+        // slither-disable-next-line incorrect-equality -- compares calendar fields, not balances
         if (!((m == 2 && d >= 28) || (m == 3 && d == 1)) || !_isLeapYear(y)) return (false, y);
         uint256 feb29 = BokkyPooBahsDateTimeLibrary.timestampFromDate(y, 2, 29);
         open = block.timestamp >= feb29 - LEAP_OPEN_OFFSET && block.timestamp < feb29 + LEAP_CLOSE_OFFSET
@@ -276,6 +283,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         LeapClaim storage c = leapClaims[year][account];
         if (c.weight == 0) return 0;
 
+        // slither-disable-next-line divide-before-multiply -- rounds down by at most a few wei; never over-releases
         uint256 share = _effectivePool(e) * c.weight / e.totalWeight;
         uint256 elapsed = block.timestamp - e.closesAt;
         uint256 vested = elapsed >= LEAP_STREAM_DURATION ? share : share * elapsed / LEAP_STREAM_DURATION;
@@ -342,6 +350,7 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     }
 
     function _isLeapYear(uint256 y) internal pure returns (bool) {
+        // slither-disable-next-line weak-prng,incorrect-equality -- Gregorian leap-year rule, not randomness
         return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
     }
 }
