@@ -26,6 +26,24 @@ jobs:
       - run: npx hardhat compile
       - run: npx hardhat test
 
+  signer-service:
+    name: Signer service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: signer-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: signer-service/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
   slither:
     name: Slither (V2)
     runs-on: ubuntu-latest

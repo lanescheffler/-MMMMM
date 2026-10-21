@@ -1,7 +1,21 @@
 # MMMMM Token - Changelog
 
 All notable changes to this project are documented here.  
-**Current Version:** 1.6.0
+**Current Version:** V2 2.0.0 (not yet deployed); V1 1.6.0 (preserved, tag `v1.6.0`)
+
+---
+
+## [V2 2.0.0] - 2026-10-21
+
+New contract in `contracts/v2/`, alongside the unchanged V1.
+
+- **Supply:** max 2,107,335.555 = 3,796 Wednesdays (52 x 73) x 555/week + 555.555 owner allocation. Minting ends after the final Wednesday. Burns are permanent (cumulative minted is tracked).
+- **Weekly mint:** one token per address per window (Tue 10:00 - Thu 12:00 UTC, "Wednesday anywhere on Earth"), requiring an EIP-712 authorization bound to account, week and deadline. Relayable; tokens always go to the authorized account.
+- **Leap jubilee:** funded only by unclaimed weekly slots from closed weeks (max 28,860 per leap). Registration Feb 28 10:00 - Mar 1 12:00 UTC for addresses with 10+ Wednesday mints since their last leap; pro-rata by loyalty, max 5 tokens per Wednesday, streamed over 52 weeks; unused pool returns to the budget.
+- **Owner allocation** minted at deploy into `OwnerVesting` (two-step beneficiary transfer, renounce disabled). No owner mint function.
+- **Owner powers:** rotate signer, immediate mint pause (transfers never paused), recover mistaken token transfers including MMMMM. Renounce disabled.
+- **Tooling:** V2 deploy script with pre-flight guards and post-deploy checks; `signer-service/` for issuing authorizations; CI with tests, signer-service checks, and Slither.
+- **Audit:** two internal audit passes. All findings fixed except M-01 (owner/signer trust), which is mitigated operationally: Safe owner, separate signer key, monitoring.
 
 ---
 

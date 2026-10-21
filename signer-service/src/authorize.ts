@@ -1,0 +1,108 @@
+import { getAddress, isAddress, type TypedDataDomain, type TypedDataField } from "ethers";
+import type { CaptchaVerifier } from "./captcha.ts";
+import type { ContractInfo, MintChain } from "./chain.ts";
+
+export const MINT_TYPES = {
+  MintAuthorization: [
+    { name: "account", type: "address" },
+    { name: "week", type: "uint256" },
+    { name: "deadline", type: "uint256" },
+  ],
+};
+
+const WEEK = 7n * 24n * 3600n;
+const WINDOW = 50n * 3600n;
+
+export interface Authorization {
+  account: string;
+  week: string;
+  deadline: string;
+  signature: string;
+  contract: string;
+  chainId: string;
+}
+
+export class AuthorizationError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+/** Anything that can produce EIP-712 signatures: an ethers Wallet locally, or a KMS-backed signer in production. */
+export interface TypedDataSigner {
+  readonly address: string;
+  signTypedData(
+    domain: TypedDataDomain,
+    types: Record<string, TypedDataField[]>,
+    value: Record<string, unknown>
+  ): Promise<string>;
+}
+
+export interface AuthorizerDeps {
+  chain: MintChain;
+  info: ContractInfo;
+  wallet: TypedDataSigner;
+  verifyCaptcha: CaptchaVerifier;
+}
+
+export class Authorizer {
+  private readonly deps: AuthorizerDeps;
+  private readonly issued = new Map<string, Authorization>();
+  private issuedWeek: bigint | undefined;
+
+  constructor(deps: AuthorizerDeps) {
+    this.deps = deps;
+  }
+
+  async authorize(rawAccount: unknown, captchaToken: unknown, ip: string): Promise<Authorization> {
+    if (typeof rawAccount !== "string" || !isAddress(rawAccount)) {
+      throw new AuthorizationError(400, "invalid_account", "account must be a valid address");
+    }
+    const account = getAddress(rawAccount);
+
+    const token = typeof captchaToken === "string" ? captchaToken : undefined;
+    if (!(await this.deps.verifyCaptcha(token, ip))) {
+      throw new AuthorizationError(403, "captcha_failed", "captcha verification failed");
+    }
+
+    const { open, week } = await this.deps.chain.currentWeek();
+    if (!open) throw new AuthorizationError(409, "window_closed", "minting is only open Tue 10:00 - Thu 12:00 UTC");
+    if (!(await this.deps.chain.canMint(account))) {
+      throw new AuthorizationError(409, "not_eligible", "already minted this week, weekly cap reached, or minting paused");
+    }
+
+    // One signature per account per week: repeat requests get the same authorization.
+    if (this.issuedWeek !== week) {
+      this.issued.clear();
+      this.issuedWeek = week;
+    }
+    const existing = this.issued.get(account);
+    if (existing) return existing;
+
+    const { info, wallet } = this.deps;
+    const deadline = info.programStart + week * WEEK + WINDOW;
+    const domain = {
+      name: info.name,
+      version: info.version,
+      chainId: info.chainId,
+      verifyingContract: info.verifyingContract,
+    };
+    const signature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
+
+    const authorization: Authorization = {
+      account,
+      week: week.toString(),
+      deadline: deadline.toString(),
+      signature,
+      contract: info.verifyingContract,
+      chainId: info.chainId.toString(),
+    };
+    this.issued.set(account, authorization);
+    return authorization;
+  }
+}

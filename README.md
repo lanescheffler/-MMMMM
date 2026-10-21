@@ -1,7 +1,46 @@
 # MMMMM Token (MikeMikeMikeMikeMikesToken)
 
+This repo holds two versions:
+
+- **V2** (`contracts/v2/`) — the flagship, deploying first. Takes the MMMMM name/symbol.
+- **V1** (`contracts/mikeMikeMikeMikeMikesToken.sol`, tag `v1.6.0`) — preserved unchanged; must be renamed before it ever deploys. The rest of this README below the V2 section describes V1.
+
+---
+
+## V2
+
+| | |
+|---|---|
+| Weekly mint | 1 token per address per Wednesday window (Tue 10:00 – Thu 12:00 UTC), requires a signed authorization from the signer service |
+| Weekly cap | 555 tokens |
+| Program | 3,796 Wednesdays (52 × 73), then minting ends forever |
+| Max supply | 2,107,335.555 (3,796 × 555 + 555.555 owner allocation) |
+| Owner allocation | 555.555, minted at deploy into `OwnerVesting` (6-month delay, 24-month linear) |
+| Leap jubilee | Funded only by unclaimed weekly slots (≤ 28,860/leap). Addresses with 10+ Wednesday mints register Feb 28 10:00 – Mar 1 12:00 UTC; pro-rata, max 5 tokens per Wednesday minted, streamed over 52 weeks |
+| Owner powers | Rotate the mint signer, pause minting (never transfers), recover mistaken token transfers. Renounce disabled. |
+
+**Before deploying:** create a Safe multisig for the owner (and ideally the vesting beneficiary), and generate a dedicated mint-signer key, separate from the owner.
+
+```bash
+# Tests: V1 + V2 TypeScript, Solidity fuzz/invariant tests
+npx hardhat test
+
+# Deploy V2 to Sepolia (prompts for keystore password, then a typed confirmation)
+V2_OWNER=0xSafe... V2_MINT_SIGNER=0xSigner... V2_VESTING_BENEFICIARY=0x... npm run deploy:v2:sepolia
+```
+
+The deploy script refuses an unoptimized build, warns on an EOA owner (refuses one on mainnet), runs post-deploy checks, writes `deployments/<network>/MikeMikeMikeMikeMikesTokenV2.json`, and verifies on Etherscan when `ETHERSCAN_API_KEY` is set.
+
+**Signer service** (`signer-service/`): issues the weekly EIP-712 authorizations. Copy `.env.example` to `.env`, then `npm install && npm start`. It refuses to start unless its key matches the contract's `mintSigner`, checks `canMint` on-chain before signing, requires a Cloudflare Turnstile captcha (only disableable on a local chain), rate-limits per IP, and stops signing if the signer is rotated on-chain. No identity check is configured yet; captcha alone is weak against determined bots.
+
+**CI** runs on every push: compile + all tests, signer-service typecheck + tests, and Slither on V2 (fails on any finding).
+
+---
+
+## V1
+
 **Version:** 1.6.0  
-**Status:** Fixed critical mint-logic bugs and opened minting to smart-contract wallets (see [CHANGELOG.md](./CHANGELOG.md)) - redeploy to Sepolia required  
+**Status:** Preserved as tag `v1.6.0`. Fixed critical mint-logic bugs and opened minting to smart-contract wallets (see [CHANGELOG.md](./CHANGELOG.md)). Not redeployed.  
 **Network:** Sepolia Testnet (Primary), Ethereum Mainnet (Configured)
 
 ---
