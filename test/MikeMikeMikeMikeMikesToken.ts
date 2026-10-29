@@ -396,12 +396,12 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Token Metadata", function () {
     it("should have correct name", async function () {
       const name = await token.name();
-      expect(name).to.equal("MikeMikeMikeMikeMikesToken");
+      expect(name).to.equal("MikeMikeMikeMikeMikesToken Classic");
     });
 
     it("should have correct symbol", async function () {
       const symbol = await token.symbol();
-      expect(symbol).to.equal("MMMMM");
+      expect(symbol).to.equal("MMMMMC");
     });
 
     it("should have 18 decimals", async function () {
@@ -411,7 +411,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
 
     it("should have correct version", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.6.0");
+      expect(version).to.equal("1.6.1");
     });
   });
 
@@ -737,7 +737,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Version and Utility Functions", function () {
     it("should return correct version string", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.6.0");
+      expect(version).to.equal("1.6.1");
     });
 
     it("should have correct total supply after owner mint", async function () {
@@ -1066,7 +1066,7 @@ describe("MikeMikeMikeMikeMikesToken (MMMMM)", function () {
   describe("Phase 4 Version", function () {
     it("should have correct version for Phase 4", async function () {
       const version = await token.version();
-      expect(version).to.equal("1.6.0");
+      expect(version).to.equal("1.6.1");
     });
   });
 });

@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 
 ---
 
+## [V1 1.6.1] - 2026-10-28
+
+- Renamed V1 to "MikeMikeMikeMikeMikesToken Classic" / MMMMMC so it never shares V2's MMMMM name and symbol. No logic changes; the original 1.6.0 source stays at tag `v1.6.0`.
+- `npm run deploy:v1:sepolia` now deploys the optimized production build, matching V2.
+
+---
+
 ## [V2 2.0.0] - 2026-10-21
 
 New contract in `contracts/v2/`, alongside the unchanged V1.

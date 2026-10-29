@@ -102,7 +102,7 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
 
     // ===================== Constructor =====================
     /// @notice Initializes MMMMM token with name, symbol, and ownership
-    constructor() ERC20("MikeMikeMikeMikeMikesToken", "MMMMM") Ownable(msg.sender) {}
+    constructor() ERC20("MikeMikeMikeMikeMikesToken Classic", "MMMMMC") Ownable(msg.sender) {}
 
     // ===================== Owner Functions =====================
     /// @notice Schedules a pause operation with 48-hour timelock
@@ -357,6 +357,6 @@ contract MikeMikeMikeMikeMikesToken is ERC20, Ownable2Step, Pausable, Reentrancy
 
     // ===================== Utility =====================
     function version() public pure returns (string memory) {
-        return "1.6.0"; // Removed tx.origin EOA gate: smart-contract wallets can now mint
+        return "1.6.1"; // Renamed to Classic / MMMMMC so it never shares V2's MMMMM identity
     }
 }
