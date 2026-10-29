@@ -1,0 +1,17 @@
+{
+  "contract": "MikeMikeMikeMikeMikesToken",
+  "name": "MikeMikeMikeMikeMikesToken Classic",
+  "symbol": "MMMMMC",
+  "version": "1.6.1",
+  "address": "0x2487C671419A69E85EdA239d11B9c9d00C61CBEF",
+  "network": "sepolia",
+  "chainId": "11155111",
+  "deployer": "0xD205b63225587cF91B6c5E8eddA38dB922Ba670C",
+  "txHash": "0xa9c03606897b5ff2eb0867fc01732ef1cd5267c1e51af1d7f7386e13915e220d",
+  "blockNumber": 12016681,
+  "constructorArgs": [],
+  "ownerMintTxHash": "0x78bf915fb6d605a252f5743b0e69d592014920885287e799a997eb4a13fc5bdd",
+  "buildProfile": "production",
+  "gitCommit": "c2b3ec3ff872762995ae6d6c09d07c6fd3f2abad",
+  "notes": "Written by hand from on-chain data; the V1 deploy script does not write records. Replaces the retired pre-fix deployment 0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c."
+}

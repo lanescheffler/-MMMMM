@@ -1,21 +1,40 @@
 # Manual Sepolia Testing Guide
 
-Your MMMMM token is now live on Sepolia! Here's how to test it:
+## Deployed Contracts (Sepolia, 2026-10-29)
 
-## Contract Address
-```
-0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c
-```
+| Contract | Address |
+|---|---|
+| **V2** MikeMikeMikeMikeMikesToken (MMMMM) | [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4) |
+| V2 OwnerVesting (holds the 555.555 owner allocation) | [`0x15655faE6cbB50b224602BceD5c097371F1f1fBf`](https://sepolia.etherscan.io/address/0x15655faE6cbB50b224602BceD5c097371F1f1fBf) |
+| **V1** MikeMikeMikeMikeMikesToken Classic (MMMMMC) | [`0x2487C671419A69E85EdA239d11B9c9d00C61CBEF`](https://sepolia.etherscan.io/address/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF) |
+
+The earlier V1 deployment at `0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c` runs the pre-fix bytecode (broken weekly reset and leap detection) and is retired.
+
+## Testing V2
+
+V2 mints need a signed authorization, so the signer service must be running. First window: **Tue 2026-11-03 10:00 UTC** (windows run Tue 10:00 – Thu 12:00 UTC).
+
+1. `cd signer-service && npm start` (reads `signer-service/.env`; `/health` should report `"ok": true`).
+2. Request an authorization for your wallet (Turnstile test secret accepts the dummy token on Sepolia):
+   ```bash
+   curl -s -X POST -H 'Content-Type: application/json' \
+     --data '{"account":"0xYourWallet","captchaToken":"XXXX.DUMMY.TOKEN.XXXX"}' \
+     http://127.0.0.1:8787/authorize
+   ```
+3. On Etherscan → V2 → **Write Contract** → `mint(account, deadline, signature)`, paste the three values from the response, and submit from any wallet. The token goes to `account`.
+4. A second request for the same wallet in the same week returns `409 not_eligible`.
+
+## Testing V1 (MMMMMC)
 
 ## Option 1: Etherscan Web Interface (Easiest)
 
 ### View Contract State
-1. Go to https://sepolia.etherscan.io/address/0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c
+1. Go to https://sepolia.etherscan.io/address/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF
 2. Click the **"Read Contract"** tab
 3. Connect your MetaMask wallet
 4. Query functions:
-   - `name()` → Returns "MikeMikeMikeMikeMikesToken"
-   - `symbol()` → Returns "MMMMM"
+   - `name()` → Returns "MikeMikeMikeMikeMikesToken Classic"
+   - `symbol()` → Returns "MMMMMC"
    - `totalSupply()` → Returns total tokens
    - `balanceOf(yourAddress)` → Shows your balance
    - `isGlobalHumpday()` → Checks if today is Wednesday
@@ -54,7 +73,7 @@ Create a custom task for testing. Add this to `hardhat.config.ts`:
 ```typescript
 task("mint", "Mint tokens from Sepolia contract")
   .setAction(async (taskArgs, hre) => {
-    const CONTRACT_ADDRESS = "0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c";
+    const CONTRACT_ADDRESS = "0x2487C671419A69E85EdA239d11B9c9d00C61CBEF";
     const signer = (await hre.ethers.getSigners())[0];
     
     const TOKEN_ABI = [
@@ -96,7 +115,7 @@ This runs all existing tests on your local fork. They should all pass!
 
 ### 1. **Check Balance**
    - Verify you have 555.555 MMMMM from the initial `ownerMint()`
-   - Check on Etherscan: https://sepolia.etherscan.io/token/0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c
+   - Check on Etherscan: https://sepolia.etherscan.io/token/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF
 
 ### 2. **Test Mint (Only if Today is Wednesday)**
    - If today is Wednesday, click "Write" → "humpdayMint()"

@@ -19,6 +19,8 @@ This repo holds two versions:
 | Leap jubilee | Funded only by unclaimed weekly slots (≤ 28,860/leap). Addresses with 10+ Wednesday mints register Feb 28 10:00 – Mar 1 12:00 UTC; pro-rata, max 5 tokens per Wednesday minted, streamed over 52 weeks |
 | Owner powers | Rotate the mint signer, pause minting (never transfers), recover mistaken token transfers. Renounce disabled. |
 
+**Live on Sepolia:** token [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4), vesting `0x15655faE6cbB50b224602BceD5c097371F1f1fBf`. First window Tue 2026-11-03 10:00 UTC. See [SEPOLIA_TESTING.md](./SEPOLIA_TESTING.md).
+
 **Before deploying:** create a Safe multisig for the owner (and ideally the vesting beneficiary), and generate a dedicated mint-signer key, separate from the owner.
 
 ```bash
@@ -40,7 +42,7 @@ The deploy script refuses an unoptimized build, warns on an EOA owner (refuses o
 ## V1
 
 **Version:** 1.6.0  
-**Status:** Preserved as tag `v1.6.0`. Fixed critical mint-logic bugs and opened minting to smart-contract wallets (see [CHANGELOG.md](./CHANGELOG.md)). Not redeployed.  
+**Status:** Renamed to MikeMikeMikeMikeMikesToken Classic / MMMMMC (v1.6.1; original source at tag `v1.6.0`). Live on Sepolia at [`0x2487C671419A69E85EdA239d11B9c9d00C61CBEF`](https://sepolia.etherscan.io/address/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF).  
 **Network:** Sepolia Testnet (Primary), Ethereum Mainnet (Configured)
 
 ---

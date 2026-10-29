@@ -1,7 +1,7 @@
 import { ethers } from "ethers";
 
 // Your deployed contract address
-const CONTRACT_ADDRESS = "0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c";
+const CONTRACT_ADDRESS = "0x2487C671419A69E85EdA239d11B9c9d00C61CBEF"; // V1 (MMMMMC)
 
 // MMMMM Token ABI (essential functions)
 const TOKEN_ABI = [
