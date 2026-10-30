@@ -1,5 +1,7 @@
 # Security & Safety Measures
 
+> **V2 (MMMMM):** see [audits/V2_AUDIT.md](./audits/V2_AUDIT.md) for the current audit, trust model and mainnet checklist. This document covers V1 only.
+
 > **⚠️ PARTIALLY OUTDATED.** This document was written against v1.3.0 and
 > predates three critical mint-logic bug fixes and one access-control change
 > in v1.5.0/v1.6.0 (see [CHANGELOG.md](./CHANGELOG.md)). In particular, every

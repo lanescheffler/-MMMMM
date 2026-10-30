@@ -1,7 +1,19 @@
 # MMMMM Token - Changelog
 
 All notable changes to this project are documented here.  
-**Current Version:** V2 2.0.0 (not yet deployed); V1 1.6.0 (preserved, tag `v1.6.0`)
+**Current Version:** V2 2.1.0 (2.0.0 is live on Sepolia); V1 1.6.1 (original source at tag `v1.6.0`)
+
+---
+
+## [V2 2.1.0] - 2026-10-29
+
+Fixes from the third internal audit pass; full report in [audits/V2_AUDIT.md](./audits/V2_AUDIT.md).
+
+- **L-01:** `registerForLeap` reverts with `EmptyLeapPool` instead of resetting everyone's loyalty for a zero pool. New `currentLeapPool()` view shows the pool before registering.
+- **I-01:** `MAX_SUPPLY` is now also a hard check on every mint (`MaxSupplyExceeded`), as defense in depth.
+- **I-02:** `weeklyRemaining()` returns 0 while minting is paused.
+- **Signer service:** H-01, at most `MAX_AUTHORIZATIONS_PER_IP_PER_WEEK` (default 3) new authorizations per IP per week; previously one IP could obtain the whole weekly cap. L-02, `TRUST_PROXY` takes an exact hop count. L-03, Turnstile verification has a timeout and an optional hostname check. L-04, JSON error responses with no stack traces.
+- **Verification:** Halmos symbolic proofs of the supply invariant (`test/halmos/`, their own CI workflow), mutation testing (every behavior-changing mutant now caught; 11 new tests), and Slither on `OwnerVesting`.
 
 ---
 

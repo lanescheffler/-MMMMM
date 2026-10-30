@@ -3,7 +3,7 @@
 This repo holds two versions:
 
 - **V2** (`contracts/v2/`) — the flagship, deploying first. Takes the MMMMM name/symbol.
-- **V1** (`contracts/mikeMikeMikeMikeMikesToken.sol`, tag `v1.6.0`) — preserved unchanged; must be renamed before it ever deploys. The rest of this README below the V2 section describes V1.
+- **V1** (`contracts/mikeMikeMikeMikeMikesToken.sol`): renamed MMMMMC (Classic), logic unchanged from tag `v1.6.0`. The rest of this README below the V2 section describes V1.
 
 ---
 
@@ -19,7 +19,9 @@ This repo holds two versions:
 | Leap jubilee | Funded only by unclaimed weekly slots (≤ 28,860/leap). Addresses with 10+ Wednesday mints register Feb 28 10:00 – Mar 1 12:00 UTC; pro-rata, max 5 tokens per Wednesday minted, streamed over 52 weeks |
 | Owner powers | Rotate the mint signer, pause minting (never transfers), recover mistaken token transfers. Renounce disabled. |
 
-**Live on Sepolia:** token [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4), vesting `0x15655faE6cbB50b224602BceD5c097371F1f1fBf`. First window Tue 2026-11-03 10:00 UTC. See [SEPOLIA_TESTING.md](./SEPOLIA_TESTING.md).
+**Live on Sepolia (2.0.0):** token [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4), vesting `0x15655faE6cbB50b224602BceD5c097371F1f1fBf`. First window Tue 2026-11-03 10:00 UTC. See [SEPOLIA_TESTING.md](./SEPOLIA_TESTING.md). The current source is 2.1.0, with audit fixes; redeploy before mainnet.
+
+**Audit:** [audits/V2_AUDIT.md](./audits/V2_AUDIT.md) covers findings, the trust model, symbolic proofs of the supply cap, mutation testing, and the mainnet checklist.
 
 **Before deploying:** create a Safe multisig for the owner (and ideally the vesting beneficiary), and generate a dedicated mint-signer key, separate from the owner.
 
@@ -33,9 +35,9 @@ V2_OWNER=0xSafe... V2_MINT_SIGNER=0xSigner... V2_VESTING_BENEFICIARY=0x... npm r
 
 The deploy script refuses an unoptimized build, warns on an EOA owner (refuses one on mainnet), runs post-deploy checks, writes `deployments/<network>/MikeMikeMikeMikeMikesTokenV2.json`, and verifies on Etherscan when `ETHERSCAN_API_KEY` is set.
 
-**Signer service** (`signer-service/`): issues the weekly EIP-712 authorizations. Copy `.env.example` to `.env`, then `npm install && npm start`. It refuses to start unless its key matches the contract's `mintSigner`, checks `canMint` on-chain before signing, requires a Cloudflare Turnstile captcha (only disableable on a local chain), rate-limits per IP, and stops signing if the signer is rotated on-chain. No identity check is configured yet; captcha alone is weak against determined bots.
+**Signer service** (`signer-service/`): issues the weekly EIP-712 authorizations. Copy `.env.example` to `.env`, then `npm install && npm start`. It refuses to start unless its key matches the contract's `mintSigner`, checks `canMint` on-chain before signing, requires a Cloudflare Turnstile captcha (only disableable on a local chain), rate-limits per IP, issues at most 3 new authorizations per IP per week, and stops signing if the signer is rotated on-chain. No identity check is configured yet; captcha plus IP limits are weak against determined bots (audit finding M-02, must be addressed before mainnet).
 
-**CI** runs on every push: compile + all tests, signer-service typecheck + tests, and Slither on V2 (fails on any finding).
+**CI** runs on every push: compile + all tests, signer-service typecheck + tests, Slither on both V2 contracts (fails on any finding). The Halmos symbolic proofs (about 2 hours) run in a separate workflow whenever the V2 contracts or proofs change, or on demand.
 
 ---
 
