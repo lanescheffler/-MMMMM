@@ -21,7 +21,13 @@ function makeAuthorizer(state: { open?: boolean; week?: bigint; eligible?: boole
     currentWeek: async () => ({ open: chainState.open, week: chainState.week }),
     canMint: async () => chainState.eligible,
   };
-  const authorizer = new Authorizer({ chain, info, wallet, verifyCaptcha: async () => chainState.captcha });
+  const authorizer = new Authorizer({
+    chain,
+    info,
+    wallet,
+    verifyCaptcha: async () => chainState.captcha,
+    maxPerIpPerWeek: 2,
+  });
   return { authorizer, chainState };
 }
 
@@ -72,4 +78,24 @@ test("returns the same authorization for repeat requests in a week, a new one ne
   const nextWeek = await authorizer.authorize(account, "token", "ip");
   assert.equal(nextWeek.week, "4");
   assert.notEqual(nextWeek.signature, first.signature);
+});
+
+test("caps new authorizations per IP per week; repeats don't count; resets next week", async () => {
+  const { authorizer, chainState } = makeAuthorizer();
+  const [a, b, c] = [0, 1, 2].map(() => Wallet.createRandom().address);
+  await authorizer.authorize(a, "token", "1.1.1.1");
+  await authorizer.authorize(a, "token", "1.1.1.1");
+  await authorizer.authorize(b, "token", "1.1.1.1");
+  await rejectsWith(authorizer.authorize(c, "token", "1.1.1.1"), 429, "ip_weekly_limit");
+  await authorizer.authorize(c, "token", "2.2.2.2");
+
+  chainState.week = 4n;
+  await authorizer.authorize(c, "token", "1.1.1.1");
+});
+
+test("parallel requests from one IP cannot overshoot the weekly cap", async () => {
+  const { authorizer } = makeAuthorizer();
+  const accounts = Array.from({ length: 10 }, () => Wallet.createRandom().address);
+  const results = await Promise.allSettled(accounts.map((acct) => authorizer.authorize(acct, "token", "3.3.3.3")));
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 2);
 });

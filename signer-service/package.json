@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --env-file=.env src/server.ts",
-    "test": "node --test src/authorize.test.ts src/rateLimit.test.ts",
+    "test": "node --test src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -48,11 +48,14 @@ export interface AuthorizerDeps {
   info: ContractInfo;
   wallet: TypedDataSigner;
   verifyCaptcha: CaptchaVerifier;
+  /** New authorizations one client IP may obtain per week. Repeat requests for an already-authorized account don't count. */
+  maxPerIpPerWeek: number;
 }
 
 export class Authorizer {
   private readonly deps: AuthorizerDeps;
   private readonly issued = new Map<string, Authorization>();
+  private readonly issuedPerIp = new Map<string, number>();
   private issuedWeek: bigint | undefined;
 
   constructor(deps: AuthorizerDeps) {
@@ -79,10 +82,17 @@ export class Authorizer {
     // One signature per account per week: repeat requests get the same authorization.
     if (this.issuedWeek !== week) {
       this.issued.clear();
+      this.issuedPerIp.clear();
       this.issuedWeek = week;
     }
     const existing = this.issued.get(account);
     if (existing) return existing;
+
+    const ipCount = this.issuedPerIp.get(ip) ?? 0;
+    if (ipCount >= this.deps.maxPerIpPerWeek) {
+      throw new AuthorizationError(429, "ip_weekly_limit", "this network has already claimed its authorizations for this week");
+    }
+    this.issuedPerIp.set(ip, ipCount + 1);
 
     const { info, wallet } = this.deps;
     const deadline = info.programStart + week * WEEK + WINDOW;
@@ -92,7 +102,13 @@ export class Authorizer {
       chainId: info.chainId,
       verifyingContract: info.verifyingContract,
     };
-    const signature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
+    let signature: string;
+    try {
+      signature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
+    } catch (error) {
+      this.issuedPerIp.set(ip, (this.issuedPerIp.get(ip) ?? 1) - 1);
+      throw error;
+    }
 
     const authorization: Authorization = {
       account,

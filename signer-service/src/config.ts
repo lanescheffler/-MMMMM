@@ -7,10 +7,22 @@ export interface Config {
   signerPrivateKey: string;
   captchaMode: "turnstile" | "disabled";
   turnstileSecret: string;
+  turnstileHostname: string;
   allowedOrigin: string;
-  trustProxy: boolean;
+  /** Number of reverse-proxy hops in front of the service whose X-Forwarded-For is trusted; 0 = none. */
+  trustProxyHops: number;
   rateLimitPerWindow: number;
   rateLimitWindowMs: number;
+  maxAuthorizationsPerIpPerWeek: number;
+}
+
+function proxyHops(env: NodeJS.ProcessEnv): number {
+  const raw = env.TRUST_PROXY;
+  if (raw === undefined || raw === "" || raw === "false") return 0;
+  if (raw === "true") return 1;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) throw new Error('TRUST_PROXY must be "false", "true" or a hop count');
+  return value;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -48,9 +60,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signerPrivateKey,
     captchaMode,
     turnstileSecret,
+    turnstileHostname: env.TURNSTILE_HOSTNAME ?? "",
     allowedOrigin: env.ALLOWED_ORIGIN ?? "",
-    trustProxy: env.TRUST_PROXY === "true",
+    trustProxyHops: proxyHops(env),
     rateLimitPerWindow: positiveInt(env, "RATE_LIMIT_PER_WINDOW", 10),
     rateLimitWindowMs: positiveInt(env, "RATE_LIMIT_WINDOW_MS", 600_000),
+    maxAuthorizationsPerIpPerWeek: positiveInt(env, "MAX_AUTHORIZATIONS_PER_IP_PER_WEEK", 3),
   };
 }
