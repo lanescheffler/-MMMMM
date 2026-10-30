@@ -110,6 +110,8 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     error NothingToRelease();
     error InvalidAmount();
     error RenounceDisabled();
+    error EmptyLeapPool();
+    error MaxSupplyExceeded();
 
     constructor(address initialOwner, address initialMintSigner, address vestingBeneficiary)
         ERC20("MikeMikeMikeMikeMikesToken", "MMMMM")
@@ -170,8 +172,12 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
         LeapEvent storage e = leapEvents[year];
         if (!e.snapshotted) {
             _finalizeLeap(lastLeapYear);
+            uint256 pool = _leapPoolAvailable(0);
+            // An empty pool would reset every registrant's loyalty for nothing; their
+            // weight carries over to the next leap instead.
+            // slither-disable-next-line incorrect-equality -- zero check on a computed pool, not a balance
+            if (pool == 0) revert EmptyLeapPool();
             lastLeapYear = year;
-            uint256 pool = _leapPoolAvailable();
             e.pool = uint128(pool);
             e.closesAt = uint64(BokkyPooBahsDateTimeLibrary.timestampFromDate(year, 2, 29) + LEAP_CLOSE_OFFSET);
             e.snapshotted = true;
@@ -266,10 +272,20 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
             && weekMinted[week] + MINT_AMOUNT <= WEEKLY_CAP;
     }
 
-    /// @notice Tokens still mintable in the current week's window.
+    /// @notice Tokens still mintable in the current week's window (zero while paused).
     function weeklyRemaining() external view returns (uint256) {
         (bool open, uint256 week) = currentWeek();
-        return open ? WEEKLY_CAP - weekMinted[week] : 0;
+        return open && !paused() ? WEEKLY_CAP - weekMinted[week] : 0;
+    }
+
+    /// @notice This calendar year's leap pool: the snapshotted pool once registration has
+    ///         started, otherwise what a snapshot taken now would receive. Registrants
+    ///         share at most LEAP_TOKENS_PER_WEDNESDAY per Wednesday of weight from it.
+    function currentLeapPool() external view returns (uint256) {
+        (, uint256 year) = currentLeapWindow();
+        LeapEvent storage e = leapEvents[year];
+        if (e.snapshotted) return e.pool;
+        return _leapPoolAvailable(_unusedLeapPool(lastLeapYear));
     }
 
     /// @notice Wednesday mints since the account's last leap registration.
@@ -315,19 +331,34 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     }
 
     function version() external pure returns (string memory) {
-        return "2.0.0";
+        return "2.1.0";
     }
 
     // ===================== Internal =====================
 
+    /// @dev Defense in depth: the accounting already bounds every mint, and this makes
+    ///      MAX_SUPPLY a hard on-chain ceiling regardless.
+    function _update(address from, address to, uint256 value) internal override {
+        super._update(from, to, value);
+        if (from == address(0) && totalMinted() > MAX_SUPPLY) revert MaxSupplyExceeded();
+    }
+
     /// @dev Unclaimed capacity from fully-closed weeks not already reserved by an
-    ///      earlier leap pool, capped at LEAP_POOL_CAP.
-    function _leapPoolAvailable() internal view returns (uint256) {
+    ///      earlier leap pool, capped at LEAP_POOL_CAP. `returning` is reserved budget
+    ///      about to be released by finalizing the previous pool.
+    function _leapPoolAvailable(uint256 returning) internal view returns (uint256) {
         uint256 mintedInClosed = totalWeeklyMinted;
         (bool open, uint256 week) = currentWeek();
         if (open) mintedInClosed -= weekMinted[week];
-        uint256 unclaimed = windowsClosed() * WEEKLY_CAP - mintedInClosed - leapPoolsAllocated;
+        uint256 unclaimed = windowsClosed() * WEEKLY_CAP - mintedInClosed - (leapPoolsAllocated - returning);
         return unclaimed < LEAP_POOL_CAP ? unclaimed : LEAP_POOL_CAP;
+    }
+
+    /// @dev Portion of a not-yet-finalized pool that no registrant can ever receive.
+    function _unusedLeapPool(uint256 year) internal view returns (uint256) {
+        if (year == 0) return 0;
+        LeapEvent storage e = leapEvents[year];
+        return e.pool - _effectivePool(e);
     }
 
     /// @dev Caps the pool so no registrant receives more than LEAP_TOKENS_PER_WEDNESDAY
@@ -342,8 +373,8 @@ contract MikeMikeMikeMikeMikesTokenV2 is ERC20, ERC20Burnable, Ownable2Step, Pau
     function _finalizeLeap(uint256 year) internal {
         if (year == 0) return;
         LeapEvent storage e = leapEvents[year];
-        uint256 effective = _effectivePool(e);
-        uint256 returned = e.pool - effective;
+        uint256 returned = _unusedLeapPool(year);
+        uint256 effective = e.pool - returned;
         leapPoolsAllocated -= returned;
         e.pool = uint128(effective);
         e.finalized = true;

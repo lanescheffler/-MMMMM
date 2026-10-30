@@ -19,6 +19,11 @@ cache/
 # Hardhat coverage reports
 /coverage
 
+# Forge build output (used only by Halmos) and slither-mutate campaigns
+/out
+/forge-cache
+mutation_campaign/
+
 # Hardhat dependency resolution cache (npm:/github: import specifiers)
 /.deps
 

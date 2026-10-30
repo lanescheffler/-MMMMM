@@ -103,9 +103,12 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       expect(await token.decimals()).to.equal(18n);
       expect(await token.MAX_SUPPLY()).to.equal(OWNER_ALLOCATION + WEEKLY_CAP * 3796n);
       expect(await token.MAX_SUPPLY()).to.equal(2_107_335_555n * 10n ** 15n);
-      expect(await token.version()).to.equal("2.0.0");
+      expect(await token.version()).to.equal("2.1.0");
       expect(await token.owner()).to.equal(owner.address);
       expect(await token.mintSigner()).to.equal(signerWallet.address);
+      await expect(token.deploymentTransaction())
+        .to.emit(token, "MintSignerUpdated")
+        .withArgs(ethers.ZeroAddress, signerWallet.address);
     });
 
     it("mints the owner allocation into a vesting wallet, not to the owner", async function () {
@@ -252,6 +255,16 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       await gotoWeek(start, 0);
       const deadline = (await now()) - 1;
       await expect(mintFor(token, alice.address, { deadline })).to.be.revertedWithCustomError(token, "AuthorizationExpired");
+    });
+
+    it("accepts an authorization in the exact second of its deadline", async function () {
+      const { token, start } = await deploy();
+      await gotoWeek(start, 0);
+      const deadline = (await now()) + 10;
+      const sig = await sign(token, alice.address, 0n, deadline);
+      await setNextTime(deadline);
+      await token.connect(relayer).mint(alice.address, deadline, sig);
+      expect(await token.balanceOf(alice.address)).to.equal(ONE);
     });
 
     it("rejects authorizations from the wrong signer", async function () {
@@ -472,11 +485,20 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       expect(year).to.equal(2032n);
 
       const closed = await token.windowsClosed();
-      const expectedPool = closed * WEEKLY_CAP - (await token.totalWeeklyMinted());
-      await expect(token.connect(alice).registerForLeap())
-        .to.emit(token, "LeapPoolSnapshotted")
-        .withArgs(2032n, expectedPool < LEAP_POOL_CAP ? expectedPool : LEAP_POOL_CAP);
-      await token.connect(bob).registerForLeap();
+      const unclaimed = closed * WEEKLY_CAP - (await token.totalWeeklyMinted());
+      const expectedPool = unclaimed < LEAP_POOL_CAP ? unclaimed : LEAP_POOL_CAP;
+      expect(await token.currentLeapPool()).to.equal(expectedPool);
+      const first = token.connect(alice).registerForLeap();
+      await expect(first).to.emit(token, "LeapPoolSnapshotted").withArgs(2032n, expectedPool);
+      await expect(first).not.to.emit(token, "LeapPoolFinalized"); // there is no earlier leap to finalize
+      expect(await token.currentLeapPool()).to.equal(expectedPool);
+
+      // Later registrants join the existing snapshot; they never re-snapshot or finalize it.
+      const second = token.connect(bob).registerForLeap();
+      await expect(second).to.emit(token, "LeapRegistered").withArgs(bob.address, 2032n, 10n);
+      await expect(second).not.to.emit(token, "LeapPoolSnapshotted");
+      expect((await token.leapEvents(2032)).finalized).to.equal(false);
+      expect((await token.leapEvents(2032)).pool).to.equal(expectedPool);
       await expect(token.connect(carol).registerForLeap()).to.be.revertedWithCustomError(token, "InsufficientLoyalty");
       await expect(token.connect(alice).registerForLeap()).to.be.revertedWithCustomError(token, "AlreadyRegistered");
       expect(await token.loyaltyWeight(alice.address)).to.equal(0n);
@@ -506,7 +528,9 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
 
       // Halfway through the stream.
       await setNextTime(closesAt + STREAM / 2);
-      await token.connect(alice).releaseLeap(2032);
+      await expect(token.connect(alice).releaseLeap(2032))
+        .to.emit(token, "LeapReleased")
+        .withArgs(alice.address, 2032n, aliceShare / 2n);
       expect(await token.balanceOf(alice.address)).to.equal(20n * ONE + aliceShare / 2n);
 
       // Fully streamed.
@@ -586,6 +610,9 @@ describe("MikeMikeMikeMikeMikesTokenV2", function () {
       const y = leapYear - (leapYear % 4);
       await setTime(iso(`${y}-02-28T12:00:00Z`));
       expect((await token.currentLeapWindow())[0]).to.equal(false);
+      // Counters stay capped long after the program ends.
+      expect(await token.windowsOpened()).to.equal(3796n);
+      expect(await token.windowsClosed()).to.equal(3796n);
       await expectInvariants(token);
     });
   });

@@ -1,0 +1,43 @@
+name: Halmos
+
+# The symbolic proofs take one to two hours, so they run only when the code they prove
+# changes, and on demand, rather than on every push.
+on:
+  push:
+    paths:
+      - "contracts/v2/**"
+      - "contracts/mocks/MikeMikeMikeMikeMikesTokenV2Harness.sol"
+      - "test/halmos/**"
+      - "foundry.toml"
+      - ".github/workflows/halmos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: halmos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  halmos:
+    name: Halmos (symbolic proofs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install halmos==0.3.3
+      # z3 proves the leap-snapshot steps where the default solver (yices) times out, and a few
+      # proofs need individual solver queries longer than the 60-second default.
+      - run: halmos --match-contract SymbolicTest --solver z3 --solver-timeout-assertion 60m

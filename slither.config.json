@@ -1,6 +1,7 @@
 {
   "detectors_to_exclude": "timestamp",
   "filter_paths": "node_modules|dateTime",
+  "compile_force_framework": "solc",
   "solc_remaps": "@openzeppelin/=node_modules/@openzeppelin/",
   "solc_args": "--evm-version prague"
 }

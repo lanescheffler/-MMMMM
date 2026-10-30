@@ -1,0 +1,18 @@
+# Used only by Halmos (symbolic proofs in test/halmos). Hardhat remains the build and test tool.
+[profile.default]
+src = "contracts"
+test = "test/halmos"
+out = "out"
+cache_path = "forge-cache"
+libs = ["node_modules"]
+remappings = [
+  "@openzeppelin/=node_modules/@openzeppelin/",
+  "forge-std/=node_modules/forge-std/src/",
+]
+solc = "0.8.30"
+evm_version = "prague"
+# Halmos cannot execute the deployCode cheatcode that dynamic linking rewrites `new` into.
+dynamic_test_linking = false
+
+[lint]
+lint_on_build = false
