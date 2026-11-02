@@ -21,7 +21,9 @@ if (config.captchaMode === "disabled" && info.chainId !== LOCAL_CHAIN_ID) {
   console.error("CAPTCHA_MODE=disabled is only allowed on a local chain (chainId 31337). Refusing to start.");
   process.exit(1);
 }
-console.warn("No identity check is configured: captcha and rate limits alone are weak against determined bots.");
+if (!config.etherscanApiKey && info.chainId !== LOCAL_CHAIN_ID) {
+  console.warn("ETHERSCAN_API_KEY is not set: wallet age verification will be skipped. Set it for mainnet.");
+}
 
 // If the owner rotates mintSigner on-chain, stop issuing signatures the contract would reject.
 let signerCurrent = true;
@@ -43,6 +45,8 @@ const authorizer = new Authorizer({
       ? captchaDisabled
       : turnstileVerifier(config.turnstileSecret, config.turnstileHostname),
   maxPerIpPerWeek: config.maxAuthorizationsPerIpPerWeek,
+  minWalletAgeDays: config.minWalletAgeDays,
+  etherscanApiKey: config.etherscanApiKey,
 });
 const limiter = new RateLimiter(config.rateLimitPerWindow, config.rateLimitWindowMs);
 
@@ -93,7 +97,13 @@ app.post("/authorize", async (req, res) => {
     return;
   }
   try {
-    const authorization = await authorizer.authorize(req.body?.account, req.body?.captchaToken, ip);
+    const authorization = await authorizer.authorize(
+      req.body?.account,
+      req.body?.captchaToken,
+      req.body?.message,
+      req.body?.signature,
+      ip
+    );
     console.log(`authorized ${authorization.account} for week ${authorization.week}`);
     res.json(authorization);
   } catch (error) {

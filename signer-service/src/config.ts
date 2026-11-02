@@ -14,6 +14,10 @@ export interface Config {
   rateLimitPerWindow: number;
   rateLimitWindowMs: number;
   maxAuthorizationsPerIpPerWeek: number;
+  /** Minimum wallet age in days; accounts younger than this are rejected. */
+  minWalletAgeDays: number;
+  /** Etherscan API key for wallet age verification (optional; if not set, age check is skipped). */
+  etherscanApiKey: string;
 }
 
 function proxyHops(env: NodeJS.ProcessEnv): number {
@@ -66,5 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rateLimitPerWindow: positiveInt(env, "RATE_LIMIT_PER_WINDOW", 10),
     rateLimitWindowMs: positiveInt(env, "RATE_LIMIT_WINDOW_MS", 600_000),
     maxAuthorizationsPerIpPerWeek: positiveInt(env, "MAX_AUTHORIZATIONS_PER_IP_PER_WEEK", 3),
+    minWalletAgeDays: positiveInt(env, "MIN_WALLET_AGE_DAYS", 30),
+    etherscanApiKey: env.ETHERSCAN_API_KEY ?? "",
   };
 }

@@ -1,6 +1,8 @@
 import { getAddress, isAddress, type TypedDataDomain, type TypedDataField } from "ethers";
 import type { CaptchaVerifier } from "./captcha.ts";
 import type { ContractInfo, MintChain } from "./chain.ts";
+import { verifySiwe } from "./siwe.ts";
+import { checkWalletAge } from "./walletAge.ts";
 
 export const MINT_TYPES = {
   MintAuthorization: [
@@ -50,6 +52,10 @@ export interface AuthorizerDeps {
   verifyCaptcha: CaptchaVerifier;
   /** New authorizations one client IP may obtain per week. Repeat requests for an already-authorized account don't count. */
   maxPerIpPerWeek: number;
+  /** Minimum wallet age in days. */
+  minWalletAgeDays: number;
+  /** Etherscan API key for wallet age verification (optional). */
+  etherscanApiKey: string;
 }
 
 export class Authorizer {
@@ -62,11 +68,41 @@ export class Authorizer {
     this.deps = deps;
   }
 
-  async authorize(rawAccount: unknown, captchaToken: unknown, ip: string): Promise<Authorization> {
+  async authorize(
+    rawAccount: unknown,
+    captchaToken: unknown,
+    message: unknown,
+    signature: unknown,
+    ip: string
+  ): Promise<Authorization> {
     if (typeof rawAccount !== "string" || !isAddress(rawAccount)) {
       throw new AuthorizationError(400, "invalid_account", "account must be a valid address");
     }
     const account = getAddress(rawAccount);
+
+    // Verify SIWE signature
+    if (typeof message !== "string" || !message) {
+      throw new AuthorizationError(400, "invalid_message", "message must be a non-empty string");
+    }
+    if (typeof signature !== "string" || !signature) {
+      throw new AuthorizationError(400, "invalid_signature", "signature must be a hex string");
+    }
+    try {
+      verifySiwe(message, signature, account);
+    } catch (error) {
+      throw new AuthorizationError(401, "signature_invalid", `signature verification failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+
+    // Check wallet age
+    const oldEnough = await checkWalletAge(
+      account,
+      this.deps.minWalletAgeDays,
+      this.deps.info.chainId,
+      this.deps.etherscanApiKey
+    );
+    if (!oldEnough) {
+      throw new AuthorizationError(403, "wallet_too_new", `wallet must be at least ${this.deps.minWalletAgeDays} days old`);
+    }
 
     const token = typeof captchaToken === "string" ? captchaToken : undefined;
     if (!(await this.deps.verifyCaptcha(token, ip))) {
@@ -102,9 +138,9 @@ export class Authorizer {
       chainId: info.chainId,
       verifyingContract: info.verifyingContract,
     };
-    let signature: string;
+    let mintSignature: string;
     try {
-      signature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
+      mintSignature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
     } catch (error) {
       this.issuedPerIp.set(ip, (this.issuedPerIp.get(ip) ?? 1) - 1);
       throw error;
@@ -114,7 +150,7 @@ export class Authorizer {
       account,
       week: week.toString(),
       deadline: deadline.toString(),
-      signature,
+      signature: mintSignature,
       contract: info.verifyingContract,
       chainId: info.chainId.toString(),
     };
