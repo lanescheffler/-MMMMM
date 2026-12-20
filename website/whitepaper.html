@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MMMMM · White Paper</title>
-  <meta name="description" content="The MMMMM white paper: coming soon.">
+  <meta name="description" content="The MMMMM white paper: how the official Hump Day Token is minted, how much will ever exist, and what the owner can and can't do.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; base-uri 'none'; object-src 'none'">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/mmmmm-32.png">
   <link rel="stylesheet" href="style.css">
@@ -29,19 +29,80 @@
       <main class="main">
         <h1 class="wordart"><span>WhitePaper</span></h1>
 
-        <section class="construction">
-          <div class="stripes" aria-hidden="true"></div>
-          <h2>UNDER CONSTRUCTION</h2>
-          <p>The full MMMMM white paper is on its way. Until then, here's how it works:</p>
+        <article class="paper">
+          <p class="paper-lede"><strong>MMMMM</strong> (MikeMikeMikeMikeMikesToken) is the official Hump Day Token: an ERC-20 token on Ethereum that you can only mint on Wednesdays. Every wallet gets one token per Wednesday, there are only 555 per week, and the schedule runs for 73 years. Everything below is enforced by the token contract itself.</p>
+
+          <h2>1. At a glance</h2>
+          <table class="facts">
+            <tbody>
+              <tr><th scope="row">Name / symbol</th><td>MikeMikeMikeMikeMikesToken / MMMMM</td></tr>
+              <tr><th scope="row">Network</th><td>Ethereum (ERC-20, 18 decimals)</td></tr>
+              <tr><th scope="row">Mint</th><td>1 MMMMM per wallet per Wednesday</td></tr>
+              <tr><th scope="row">Weekly cap</th><td>555 MMMMM, first come, first served</td></tr>
+              <tr><th scope="row">Lifetime</th><td>3,796 Wednesdays (52 a year for 73 years)</td></tr>
+              <tr><th scope="row">Maximum supply</th><td>2,107,335.555 MMMMM, ever</td></tr>
+              <tr><th scope="row">Creator allocation</th><td>555.555 MMMMM, vested over 2.5 years</td></tr>
+              <tr><th scope="row">Price</th><td>Free to mint; you pay only the network gas fee</td></tr>
+            </tbody>
+          </table>
+
+          <h2>2. Hump day minting</h2>
+          <p>Hump day lasts as long as it's Wednesday somewhere on Earth: from <strong>Tuesday 10:00 UTC</strong> (midnight in the first time zone to reach Wednesday) to <strong>Thursday 12:00 UTC</strong> (midnight in the last one to leave it). That's a 50-hour window every week.</p>
+          <p>During the window, each wallet can mint exactly <strong>1 MMMMM</strong>. To mint, you open the mint page, connect your wallet, pass a quick captcha, and send the mint transaction from your wallet. The mint page's server signs a one-time authorization for your wallet and that week. The contract only accepts mints that carry one, and each authorization works once, for one wallet, in one week.</p>
+          <p>Only <strong>555 tokens</strong> can be minted each week. Once they're gone, minting closes until next Wednesday. The first window opens on the first Tuesday at 10:00 UTC after the contract is deployed, and the last one closes 3,796 weeks later.</p>
+
+          <h2>3. Supply</h2>
+          <p>The most MMMMM that can ever exist is <strong>2,107,335.555</strong>: the creator allocation of 555.555, plus 555 for each of the 3,796 Wednesdays. The contract refuses any mint that would go past that number, and nobody can change it.</p>
+          <p>The real supply will almost certainly be lower, because tokens only come into existence when someone mints them. Burning is allowed (anyone can destroy their own tokens), but burned tokens still count as minted, so burning never makes room for more.</p>
+
+          <h2>4. The leap day jubilee</h2>
+          <p>Weekly tokens that nobody claims aren't wasted. They go into a reserve that pays out on <strong>leap days</strong>, to the people who kept showing up.</p>
           <ul>
-            <li>Every Wednesday, each wallet can mint <strong>1 $MMMMM</strong>.</li>
-            <li>Hump day runs while it's Wednesday anywhere on Earth: <strong>Tuesday 10:00 UTC to Thursday 12:00 UTC</strong>.</li>
-            <li>Only <strong>555 tokens</strong> can be minted each week, first come, first served.</li>
-            <li>It runs for <strong>3,796 Wednesdays</strong>: 52 a year for 73 years.</li>
-            <li>Every leap day there's a <strong>jubilee</strong>: wallets that minted at least 10 times since the last one can sign up to share the weekly tokens nobody claimed, paid out over the next 52 weeks.</li>
+            <li><strong>When:</strong> while it's February 29 somewhere on Earth, from February 28 10:00 UTC to March 1 12:00 UTC, in every leap year. The first is February 29, 2028.</li>
+            <li><strong>Who:</strong> any wallet that minted on at least <strong>10 Wednesdays</strong> since its last jubilee can sign up during that window.</li>
+            <li><strong>How much:</strong> the pool is the unclaimed weekly tokens in the reserve, up to 28,860 (one full year of weekly minting). Each wallet's share is proportional to the number of Wednesdays it minted, up to 5 tokens per Wednesday. Whatever isn't handed out stays in the reserve for the next leap.</li>
+            <li><strong>Payout:</strong> your share unlocks gradually over the 52 weeks after the window closes. You can claim what has unlocked at any time.</li>
+            <li><strong>Reset:</strong> signing up resets your count, so the next jubilee rewards the Wednesdays after this one. If you skip a jubilee, your count carries over.</li>
           </ul>
-          <div class="stripes" aria-hidden="true"></div>
-        </section>
+          <p>Whatever is still in the reserve when the 73 years end is never minted.</p>
+
+          <h2>5. The creator allocation</h2>
+          <p>The only tokens that don't come from Wednesday minting are <strong>555.555 MMMMM</strong> for the creator. That's less than 0.03% of the maximum supply. They are locked in a vesting contract at launch: nothing unlocks for the first 182 days, and then they unlock evenly over the next 2 years. There is no presale, no private sale, and no other team or investor allocation.</p>
+
+          <h2>6. What the owner can and can't do</h2>
+          <p>The contract has an owner, so problems can be fixed quickly. On mainnet the owner is a multi-signature wallet, so no single key can act alone.</p>
+          <p><strong>The owner can:</strong></p>
+          <ul>
+            <li>Pause minting, jubilee sign-ups and jubilee claims in an emergency, and unpause them.</li>
+            <li>Replace the mint server's signing key, for example if it leaks.</li>
+            <li>Return tokens that someone sent to the token contract by mistake.</li>
+          </ul>
+          <p><strong>The owner can't:</strong></p>
+          <ul>
+            <li>Mint extra tokens, or change the supply cap, the weekly cap, the mint amount or the schedule. These are fixed in the contract forever.</li>
+            <li>Pause transfers or burns, or freeze or take anyone's tokens.</li>
+            <li>Give up ownership, which would leave the contract with nobody able to pause it in an emergency.</li>
+          </ul>
+          <p>Because the mint server decides who gets an authorization, whoever controls it could direct a week's tokens to wallets of their choosing. Even then, the contract caps every week at 555 and the supply cap still holds.</p>
+
+          <h2>7. Bots and fairness</h2>
+          <p>Minting is open to every wallet. The mint server checks a captcha, not your identity. Someone running many wallets could try to claim a large share of a week's tokens, and the 555 weekly cap is the hard limit on how much any week can be farmed. If farming becomes a problem, stronger checks can be added to the mint server without changing the token contract.</p>
+
+          <h2>8. Security</h2>
+          <ul>
+            <li>The contracts are built on OpenZeppelin's widely used, audited components.</li>
+            <li>The supply cap is checked with symbolic execution, which reasons about every possible sequence of actions rather than a handful of examples.</li>
+            <li>The test suite covers the contracts in detail, and mutation testing confirms it catches deliberately injected bugs.</li>
+            <li>The security review was done by the project's developer, not an independent firm, and the contracts have not had an independent audit. The full report is published with the source code.</li>
+            <li>The source code will be verified on Etherscan, so anyone can check that it matches what's deployed.</li>
+          </ul>
+
+          <h2>9. Contract addresses</h2>
+          <p>The token and vesting contract addresses will be listed here at mainnet launch. Until then, only addresses posted on this site should be trusted.</p>
+
+          <h2>10. The fine print</h2>
+          <p class="fine">MMMMM is a fun, community token. It is not an investment, and nothing here promises that it will be worth anything. Minting costs network gas fees, which can be more than the token is worth. Smart contracts can have bugs, and blockchain transactions can't be undone. Only use what you can afford to lose, and check the laws where you live. Nothing on this site is financial, legal or tax advice.</p>
+        </article>
       </main>
 
       <footer class="footer">

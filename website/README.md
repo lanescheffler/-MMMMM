@@ -1,6 +1,6 @@
 # MMMMM mint site
 
-A static site: `index.html` (mint page), `whitepaper.html` (placeholder), `style.css`, `app.js`, and `config.js` for settings. There's no build step. `vendor/ethers.umd.min.js` is ethers 6.16.0, copied in so the page loads no third-party scripts except Cloudflare Turnstile.
+A static site: `index.html` (mint page), `whitepaper.html` (the white paper), `style.css`, `app.js`, and `config.js` for settings. There's no build step. `vendor/ethers.umd.min.js` is ethers 6.16.0, copied in so the page loads no third-party scripts except Cloudflare Turnstile.
 
 ## Run locally
 
