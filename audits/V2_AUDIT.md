@@ -15,19 +15,21 @@
 
 ## 1. Summary
 
+> **Post-audit change (2026-12-19), by owner decision.** The signer service ships with no identity check and no per-IP weekly authorization cap. Its only bot defenses are now the Turnstile captcha and a per-IP *request* limit (10 per 10 minutes). That reopens **H-01** and **M-02** as accepted risks: one operator with a captcha-solving service can again collect ~3,000 authorizations per window from a single IP, enough to claim the whole week's 555 tokens, and build leap loyalty on every wallet. The on-chain contracts are unchanged, so every contract finding and proof below still holds.
+
 The on-chain contracts contain **no critical, high or medium severity defects**. The supply cap is proven, not just tested: symbolic execution shows that no sequence of mints, leap registrations, releases or time passing can mint more than `555.555 + 555 × windowsOpened` tokens, and so never more than `MAX_SUPPLY`. Section 6.3 states exactly which parts are proven symbolically, and which by exhaustive enumeration or fuzzing where SMT solvers fall short. Mutation testing (section 6.4) confirms the test suite catches every behavior-changing bug injected into the contract.
 
-The most serious issue was off-chain. The signer service rate-limited **requests** instead of **authorizations issued**, so a single IP address with a captcha-solving bot could collect ~3,000 authorizations in one 50-hour window: more than the entire 555-token weekly cap. This is fixed. The broader risk behind it, that captcha and IP limits are weak Sybil resistance, is a design limitation. It is recorded below as open and must be addressed before mainnet.
+The most serious issue was off-chain. The signer service rate-limited **requests** instead of **authorizations issued**, so a single IP address with a captcha-solving bot could collect ~3,000 authorizations in one 50-hour window: more than the entire 555-token weekly cap. It was fixed with a per-IP weekly authorization cap, which the owner later removed (see the note above). The broader risk behind it, that captcha and IP limits are weak Sybil resistance (M-02), is accepted: identity checks were built and then dropped to keep minting open to everyone.
 
 | Severity | Found | Fixed | Acknowledged |
 |---|---|---|---|
 | Critical | 0 | – | – |
-| High | 1 | 1 | 0 |
+| High | 1 | 0 | 1 |
 | Medium | 2 | 0 | 2 |
 | Low | 4 | 4 | 0 |
 | Informational | 8 | 3 | 5 |
 
-Medium findings are both trust and design limits, not code defects. They can't be patched in code without changing the product, so they are mitigated operationally and tracked in the mainnet checklist (section 7).
+Neither accepted finding is a contract defect. M-01 (owner and signer trust) is a trust limit, mitigated operationally and tracked in the mainnet checklist (section 7). H-01 and M-02 are off-chain bot risks the owner chose to accept; the contract still caps any farm at 555 tokens a week.
 
 ---
 
@@ -64,7 +66,7 @@ The contract is **not upgradeable**. There is no proxy, so the code above is the
 
 Severity follows the usual impact × likelihood matrix. **Critical/High**: funds or supply at risk, or the core promise broken. **Medium**: a meaningful but bounded or trust-dependent risk. **Low**: minor harm or a narrow edge case. **Informational**: no direct risk; clarity, robustness or defense in depth.
 
-### H-01: One IP could obtain the entire weekly allocation · Signer service · **Fixed**
+### H-01: One IP could obtain the entire weekly allocation · Signer service · **Fixed, then removed by owner decision (2026-12-19); accepted risk**
 
 `server.ts` applied a fixed-window limit of 10 requests per 10 minutes per IP. Each request with a solved captcha and a fresh address gets a new authorization, so one IP could collect up to 3,000 authorizations during a 50-hour window, more than the 555 the contract allows per week. A single botter on a single machine could take every token every week. Captcha-solving services make solving the captchas cheap.
 
@@ -82,15 +84,15 @@ These powers are deliberate. Signer rotation must be instant to respond to a lea
 - Monitor `MintSignerUpdated`, `Paused`, and the rate of `WeeklyMint` events.
 - Publish these powers to holders, as this report does.
 
-### M-02: Sybil resistance is captcha plus per-IP limits only · Signer service · **Acknowledged, open**
+### M-02: Sybil resistance was captcha plus per-IP limits only · Signer service · **Acknowledged (accepted risk, owner decision 2026-12-19)**
 
-"One token per person per week" is enforced only as one per address. Telling people apart is entirely the signer service's job, and it currently has only Turnstile and per-IP limits. A determined farmer with residential proxies and a captcha-solving service can still claim a large share of each week's 555 tokens. Each claimed address also builds leap loyalty, so a farm compounds into a larger share of every jubilee.
+"One token per person per week" was enforced only as one per address, and the signer service had only Turnstile and per-IP limits. A farmer with residential proxies and a captcha-solving service could claim a large share of each week's 555 tokens. Each claimed address also built leap loyalty, so a farm compounded into a larger share of every jubilee.
 
-This is the main economic risk to the project and must be addressed before mainnet. The project has ruled out requiring human ID, so the options are signals that raise the cost per fake address:
-1. **Sign-In with Ethereum (EIP-4361)** on the mint page, so the requester proves they control the address being authorized.
-2. **Wallet reputation:** require some on-chain history before the program started (a minimum transaction count or account age), which is expensive to fake in bulk.
-3. **Cloudflare bot management and ASN blocking**, to reject datacenter and known-proxy traffic.
-4. **Monitoring:** alert when authorizations from one /24 or ASN spike, and investigate leap registrations from addresses funded by one source.
+**Attempts, then accepted.** Two defenses were built and dropped before launch. First, Sign-In with Ethereum plus a 30-day wallet-age check: SIWE proves only key control, which costs a farm nothing, and the age check failed open. Then World ID proof of personhood (one wallet per person), dropped by owner decision to keep minting open to everyone. The service now authorizes any wallet that passes the captcha.
+
+**Residual risk (Acknowledged):** a farm with a captcha-solving service can claim most or all of each week's 555 tokens, and every farmed wallet builds leap loyalty. The contract still caps this at 555 tokens a week, and the supply cap holds. If farming appears, a defense can be added back in the signer service without redeploying the contract.
+
+Keep the monitoring items in section 7 (authorization spikes per /24 or ASN; leap registrations funded from one source) as a second line of defense.
 
 ### L-01: Registering for an empty leap pool erased loyalty for nothing · Contract · **Fixed**
 
@@ -261,8 +263,8 @@ Contract-level (must all be true before deploying to mainnet):
 - [ ] Mint signer = a dedicated key held in a KMS (AWS/GCP), never on a laptop
 - [ ] Verify source on Etherscan; publish this report and the owner powers in section 3
 
-Signer service (M-02 is the gating item):
-- [ ] Choose and implement Sybil resistance beyond captcha (section 4, M-02)
+Signer service:
+- [x] Sybil resistance beyond captcha: removed by owner decision (2026-12-19); H-01 and M-02 accepted
 - [ ] Real Turnstile secret and `TURNSTILE_HOSTNAME`; correct `TRUST_PROXY` hop count; exactly one instance
 - [ ] Monitoring and alerts: signer rotation, pause, authorization spikes per /24 or ASN
 - [ ] Incident runbook: leaked signer key, meaning rotate via the Safe (`setMintSigner`) and redeploy the service

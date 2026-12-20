@@ -5,6 +5,16 @@ All notable changes to this project are documented here.
 
 ---
 
+## [Signer service] - 2026-12-19
+
+No contract changes.
+
+- **Open minting (owner decision):** any wallet that passes the Turnstile captcha gets one authorization per week. Removed the SIWE and 30-day wallet-age checks (SIWE proved only key control, which costs a farm nothing, and the age check failed open) and the per-IP weekly authorization cap (`MAX_AUTHORIZATIONS_PER_IP_PER_WEEK`). The per-IP request rate limit stays. This reopens audit findings H-01 and M-02 as accepted risks.
+- `/authorize` takes `{account, captchaToken}` again, and the captcha is checked before any chain lookups.
+- **Dependencies:** `body-parser` 2.4.0 in the lockfile (fixes a high-severity DoS advisory, GHSA-27r3-jxmh-p828).
+
+---
+
 ## [V2 2.1.0] - 2026-10-29
 
 Fixes from the third internal audit pass; full report in [audits/V2_AUDIT.md](./audits/V2_AUDIT.md).

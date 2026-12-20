@@ -9,10 +9,9 @@ const base = {
   TURNSTILE_SECRET: "secret",
 };
 
-test("defaults: no proxy trust, 3 authorizations per IP per week", () => {
+test("defaults: no proxy trust, Turnstile captcha", () => {
   const config = loadConfig(base);
   assert.equal(config.trustProxyHops, 0);
-  assert.equal(config.maxAuthorizationsPerIpPerWeek, 3);
   assert.equal(config.captchaMode, "turnstile");
 });
 

@@ -1,8 +1,6 @@
 import { getAddress, isAddress, type TypedDataDomain, type TypedDataField } from "ethers";
 import type { CaptchaVerifier } from "./captcha.ts";
 import type { ContractInfo, MintChain } from "./chain.ts";
-import { verifySiwe } from "./siwe.ts";
-import { checkWalletAge } from "./walletAge.ts";
 
 export const MINT_TYPES = {
   MintAuthorization: [
@@ -50,59 +48,22 @@ export interface AuthorizerDeps {
   info: ContractInfo;
   wallet: TypedDataSigner;
   verifyCaptcha: CaptchaVerifier;
-  /** New authorizations one client IP may obtain per week. Repeat requests for an already-authorized account don't count. */
-  maxPerIpPerWeek: number;
-  /** Minimum wallet age in days. */
-  minWalletAgeDays: number;
-  /** Etherscan API key for wallet age verification (optional). */
-  etherscanApiKey: string;
 }
 
 export class Authorizer {
   private readonly deps: AuthorizerDeps;
   private readonly issued = new Map<string, Authorization>();
-  private readonly issuedPerIp = new Map<string, number>();
   private issuedWeek: bigint | undefined;
 
   constructor(deps: AuthorizerDeps) {
     this.deps = deps;
   }
 
-  async authorize(
-    rawAccount: unknown,
-    captchaToken: unknown,
-    message: unknown,
-    signature: unknown,
-    ip: string
-  ): Promise<Authorization> {
+  async authorize(rawAccount: unknown, captchaToken: unknown, ip: string): Promise<Authorization> {
     if (typeof rawAccount !== "string" || !isAddress(rawAccount)) {
       throw new AuthorizationError(400, "invalid_account", "account must be a valid address");
     }
     const account = getAddress(rawAccount);
-
-    // Verify SIWE signature
-    if (typeof message !== "string" || !message) {
-      throw new AuthorizationError(400, "invalid_message", "message must be a non-empty string");
-    }
-    if (typeof signature !== "string" || !signature) {
-      throw new AuthorizationError(400, "invalid_signature", "signature must be a hex string");
-    }
-    try {
-      verifySiwe(message, signature, account);
-    } catch (error) {
-      throw new AuthorizationError(401, "signature_invalid", `signature verification failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-
-    // Check wallet age
-    const oldEnough = await checkWalletAge(
-      account,
-      this.deps.minWalletAgeDays,
-      this.deps.info.chainId,
-      this.deps.etherscanApiKey
-    );
-    if (!oldEnough) {
-      throw new AuthorizationError(403, "wallet_too_new", `wallet must be at least ${this.deps.minWalletAgeDays} days old`);
-    }
 
     const token = typeof captchaToken === "string" ? captchaToken : undefined;
     if (!(await this.deps.verifyCaptcha(token, ip))) {
@@ -118,17 +79,10 @@ export class Authorizer {
     // One signature per account per week: repeat requests get the same authorization.
     if (this.issuedWeek !== week) {
       this.issued.clear();
-      this.issuedPerIp.clear();
       this.issuedWeek = week;
     }
     const existing = this.issued.get(account);
     if (existing) return existing;
-
-    const ipCount = this.issuedPerIp.get(ip) ?? 0;
-    if (ipCount >= this.deps.maxPerIpPerWeek) {
-      throw new AuthorizationError(429, "ip_weekly_limit", "this network has already claimed its authorizations for this week");
-    }
-    this.issuedPerIp.set(ip, ipCount + 1);
 
     const { info, wallet } = this.deps;
     const deadline = info.programStart + week * WEEK + WINDOW;
@@ -138,19 +92,13 @@ export class Authorizer {
       chainId: info.chainId,
       verifyingContract: info.verifyingContract,
     };
-    let mintSignature: string;
-    try {
-      mintSignature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
-    } catch (error) {
-      this.issuedPerIp.set(ip, (this.issuedPerIp.get(ip) ?? 1) - 1);
-      throw error;
-    }
+    const signature = await wallet.signTypedData(domain, MINT_TYPES, { account, week, deadline });
 
     const authorization: Authorization = {
       account,
       week: week.toString(),
       deadline: deadline.toString(),
-      signature: mintSignature,
+      signature,
       contract: info.verifyingContract,
       chainId: info.chainId.toString(),
     };
