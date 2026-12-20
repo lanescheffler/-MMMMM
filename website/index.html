@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MMMMM · The Official Hump Day Token</title>
+  <meta name="description" content="MIKEMIKEMIKEMIKEMIKE's Token: one $MMMMM per wallet, every Wednesday.">
+  <!-- connect-src allows any https RPC and signer URL, plus a local signer for testing. Tighten it to your real URLs for production. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'self' https:; base-uri 'none'; object-src 'none'">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/mmmmm-32.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/mmmmm-64.png">
+  <link rel="apple-touch-icon" href="assets/mmmmm-256.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar" aria-hidden="true">
+      <span class="titlebar-text">🐪 MMMMM.EXE</span>
+      <span class="titlebar-buttons"><i>_</i><i>□</i><i>×</i></span>
+    </div>
+
+    <div class="window-body">
+      <header class="topbar">
+        <nav class="nav" aria-label="Main">
+          <a href="index.html" aria-current="page">Home</a>
+          <a href="whitepaper.html">WhitePaper</a>
+        </nav>
+        <a class="corner-logo" href="index.html">
+          <img src="assets/mmmmm-128.png" alt="MMMMM home" width="64" height="64">
+        </a>
+      </header>
+
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>★ IT'S HUMP DAY SOMEWHERE ★ ONE $MMMMM PER WALLET EVERY WEDNESDAY ★ 555 PER WEEK ★ FOR 73 YEARS ★ LEAP DAY JUBILEE ★&nbsp;</span>
+          <span>★ IT'S HUMP DAY SOMEWHERE ★ ONE $MMMMM PER WALLET EVERY WEDNESDAY ★ 555 PER WEEK ★ FOR 73 YEARS ★ LEAP DAY JUBILEE ★&nbsp;</span>
+        </div>
+      </div>
+
+      <main class="main">
+        <h1 class="wordart"><span>MIKEMIKEMIKEMIKEMIKE's</span> <span>Token</span></h1>
+        <p class="tagline">The official Hump Day Token</p>
+
+        <div class="spinner">
+          <img class="logo" src="assets/mmmmm-512.png" width="512" height="512"
+               alt="MMMMM token logo: a laughing camel inside a blue ring reading MIKE MIKE MIKE">
+        </div>
+
+        <section class="mint" aria-label="Mint">
+          <div class="lcd" aria-live="polite">
+            <div class="lcd-label" id="lcd-label">Loading...</div>
+            <div class="lcd-value" id="lcd-value">--:--:--</div>
+            <div class="lcd-sub" id="lcd-sub">&nbsp;</div>
+          </div>
+
+          <button id="mint-btn" class="btn95 mint-btn" type="button">MINT $MMMMM</button>
+          <div id="captcha" class="captcha"></div>
+          <p id="wallet" class="wallet"></p>
+          <p id="msg" class="msg" role="status" aria-live="polite"></p>
+        </section>
+
+        <form id="newsletter" class="newsletter" method="post" target="_blank" novalidate>
+          <label for="email" class="sr-only">Email address</label>
+          <input id="email" name="email" type="email" placeholder="email@email.com" autocomplete="email" required>
+          <button type="submit" class="linkbtn">subscribe to the humpday newsletter</button>
+          <p id="newsletter-msg" class="newsletter-msg" role="status" aria-live="polite"></p>
+        </form>
+      </main>
+
+      <footer class="footer">
+        <p class="contract">Contract on <span id="chain-name">Ethereum</span>: <a id="contract-link" href="#" target="_blank" rel="noopener">...</a></p>
+        <div class="badges" aria-hidden="true">
+          <span class="badge badge-blue">HUMP DAY<br>4 LIFE</span>
+          <span class="badge badge-camel">ERC-20<br>INSIDE</span>
+          <span class="badge badge-green">BEST VIEWED<br>ON WEDNESDAY</span>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="vendor/ethers.umd.min.js"></script>
+  <script src="app.js"></script>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad" async defer></script>
+</body>
+</html>
