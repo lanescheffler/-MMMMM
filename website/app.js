@@ -369,7 +369,21 @@
     });
   }
 
+  // ---------- One-line title ----------
+  function fitTitle() {
+    const title = document.querySelector(".wordart.one-line");
+    if (!title) return;
+    title.style.fontSize = "";
+    if (title.scrollWidth > title.clientWidth) {
+      const size = parseFloat(getComputedStyle(title).fontSize);
+      title.style.fontSize = `${Math.floor(size * (title.clientWidth / title.scrollWidth) * 0.98)}px`;
+    }
+  }
+
   // ---------- Start ----------
+  fitTitle();
+  document.fonts?.ready.then(fitTitle);
+  window.addEventListener("resize", fitTitle);
   el.chainName.textContent = cfg.chainName;
   el.contractLink.href = `${cfg.explorerUrl}/address/${cfg.contractAddress}`;
   el.contractLink.textContent = cfg.contractAddress;

@@ -172,7 +172,30 @@ a:focus-visible, button:focus-visible, input:focus-visible {
     filter: drop-shadow(3px 3px 0 var(--camel)) drop-shadow(1px 1px 0 var(--navy));
   }
 }
-.wordart span { white-space: nowrap; }
+/* Home title: always one line, sized to the page (app.js shrinks it further if a fallback font runs wide). */
+.main { container-type: inline-size; }
+.wordart.one-line {
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 5.2vw;
+  font-size: min(4rem, 5.9cqi);
+}
+/* Light "MIKE...'s", dark "Token", like the two halves of the old two-line title. */
+.wordart.one-line .wa-light { color: var(--sky); }
+.wordart.one-line .wa-dark { color: var(--blue); }
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .wordart.one-line { background: none; }
+  .wordart.one-line .wa-light,
+  .wordart.one-line .wa-dark {
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .wordart.one-line .wa-light { background-image: linear-gradient(180deg, var(--white) 0%, var(--sky) 55%, var(--blue-light) 110%); }
+  .wordart.one-line .wa-dark { background-image: linear-gradient(180deg, var(--blue-light) 0%, var(--blue) 45%, var(--navy) 100%); }
+}
 
 .tagline {
   margin: 14px 0 0;
