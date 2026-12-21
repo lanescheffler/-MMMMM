@@ -1,22 +1,22 @@
 {
   "contract": "MikeMikeMikeMikeMikesTokenV2",
-  "address": "0xD552C119f30280a283E4658ba35aa50a802bD4C4",
-  "ownerVesting": "0x15655faE6cbB50b224602BceD5c097371F1f1fBf",
+  "address": "0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8",
+  "ownerVesting": "0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847",
   "network": "sepolia",
   "chainId": "11155111",
   "deployer": "0xD205b63225587cF91B6c5E8eddA38dB922Ba670C",
-  "txHash": "0x1e9e5d28e248a7644f2f7a0498a8291e22a5f45aedca1424099963f7914141e1",
-  "blockNumber": 12016638,
+  "txHash": "0xf65adbfeed67771209ca824384d49bde1d9acfcced9f414bdaded9a13fed2635",
+  "blockNumber": 12381267,
   "constructorArgs": [
-    "0xD205b63225587cF91B6c5E8eddA38dB922Ba670C",
+    "0xCf531F73b60CCc53B1337e24D08a128754D20d80",
     "0x56a520cCDaA18253a66DA903d7Be4DC64cAfA6dB",
-    "0xD205b63225587cF91B6c5E8eddA38dB922Ba670C"
+    "0xCf531F73b60CCc53B1337e24D08a128754D20d80"
   ],
-  "programStart": 1793700000,
-  "programStartUtc": "Tue, 03 Nov 2026 10:00:00 GMT",
-  "vestingStart": 1808967252,
+  "programStart": 1797933600,
+  "programStartUtc": "Tue, 22 Dec 2026 10:00:00 GMT",
+  "vestingStart": 1813559352,
   "vestingDuration": 63072000,
   "buildProfile": "production",
-  "gitCommit": "c2b3ec3ff872762995ae6d6c09d07c6fd3f2abad",
-  "deployedAt": "2026-10-29T02:54:26.026Z"
+  "gitCommit": "b0e1ea935efb6ed869cabffd8d2033f2bc82a1ff",
+  "deployedAt": "2026-12-21T06:29:38.134Z"
 }

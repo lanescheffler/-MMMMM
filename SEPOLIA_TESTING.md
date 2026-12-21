@@ -1,16 +1,17 @@
 # Manual Sepolia Testing Guide
 
-## Deployed Contracts (Sepolia, 2026-10-29)
+## Deployed Contracts (Sepolia, 2026-12-21)
 
 | Contract | Address |
 |---|---|
-| **V2** MikeMikeMikeMikeMikesToken (MMMMM) | [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4) |
-| V2 OwnerVesting (holds the 555.555 owner allocation) | [`0x15655faE6cbB50b224602BceD5c097371F1f1fBf`](https://sepolia.etherscan.io/address/0x15655faE6cbB50b224602BceD5c097371F1f1fBf) |
+| **V2** MikeMikeMikeMikeMikesToken (MMMMM) 2.1.0 | [`0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8`](https://sepolia.etherscan.io/address/0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8) |
+| V2 OwnerVesting (holds the 555.555 owner allocation) | [`0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847`](https://sepolia.etherscan.io/address/0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847) |
+| Owner and vesting beneficiary: Safe 1.5.0, 2-of-3 | [`0xCf531F73b60CCc53B1337e24D08a128754D20d80`](https://app.safe.global/home?safe=sep:0xCf531F73b60CCc53B1337e24D08a128754D20d80) |
 | **V1** MikeMikeMikeMikeMikesToken Classic (MMMMMC) | [`0x2487C671419A69E85EdA239d11B9c9d00C61CBEF`](https://sepolia.etherscan.io/address/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF) |
 
 ### Deployment history
 
-Every contract the deployer wallet `0xD205b63225587cF91B6c5E8eddA38dB922Ba670C` has created on Sepolia, reconstructed from on-chain data. Times are UTC. All owned by the deployer.
+Every contract the deployer wallet `0xD205b63225587cF91B6c5E8eddA38dB922Ba670C` has created on Sepolia, reconstructed from on-chain data. Times are UTC. All owned by the deployer, except the 2.1.0 rehearsal, which is owned by the Safe.
 
 | Created | Contract | Version | Status | Activity |
 |---|---|---|---|---|
@@ -18,10 +19,12 @@ Every contract the deployer wallet `0xD205b63225587cF91B6c5E8eddA38dB922Ba670C` 
 | 2025-04-16 05:59 | [`0xB7b7299ad4f246738439d3fAb27154A083F73d9D`](https://sepolia.etherscan.io/address/0xB7b7299ad4f246738439d3fAb27154A083F73d9D) MMMMM | 1.1.0 | retired, unverified | none (supply 0) |
 | 2025-04-30 03:55 | [`0x1DD058D9D0EE86b3D577c411DBFaaE41328D5F52`](https://sepolia.etherscan.io/address/0x1DD058D9D0EE86b3D577c411DBFaaE41328D5F52) MMMMM | 1.2.0 | retired, unverified | 1-token Wednesday mint ([tx](https://sepolia.etherscan.io/tx/0x46b3750db5c0155954ebd20178b9b356eb6a02204456798d9b001b59b8ebf643)), owner mint ([tx](https://sepolia.etherscan.io/tx/0xad6b042d8ae410e2cb984ddff9dd2aefad5af48c1f31623d09e758bff7f47291)); supply 556.555 |
 | 2026-06-24 03:43 | [`0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c`](https://sepolia.etherscan.io/address/0x84cEE319Cb4B90Bb43c2822aaf7Aa1D9C4a4438c) MMMMM | 1.4.0 | retired, unverified | owner mint ([tx](https://sepolia.etherscan.io/tx/0x4200437cdcb67af973a02395889fce04ba004375dfde874cb32f256e8cfc6048)); supply 555.555 |
-| 2026-10-29 02:54 | [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4) **V2 MMMMM** + vesting [`0x15655…1fBf`](https://sepolia.etherscan.io/address/0x15655faE6cbB50b224602BceD5c097371F1f1fBf) | 2.0.0 | **current**, verified | owner allocation minted into vesting at deploy; supply 555.555 |
+| 2026-10-29 02:54 | [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4) **V2 MMMMM** + vesting [`0x15655…1fBf`](https://sepolia.etherscan.io/address/0x15655faE6cbB50b224602BceD5c097371F1f1fBf) | 2.0.0 | retired, verified | owner allocation minted into vesting at deploy; supply 555.555 |
 | 2026-10-29 03:02 | [`0x2487C671419A69E85EdA239d11B9c9d00C61CBEF`](https://sepolia.etherscan.io/address/0x2487C671419A69E85EdA239d11B9c9d00C61CBEF) **V1 Classic MMMMMC** | 1.6.1 | **current**, verified | owner mint ([tx](https://sepolia.etherscan.io/tx/0x78bf915fb6d605a252f5743b0e69d592014920885287e799a997eb4a13fc5bdd)), test `humpdayMint` 2026-10-29 03:39 ([tx](https://sepolia.etherscan.io/tx/0x262cb2d563b17800cf458f67bc8e224429d008666a5d82ddb84ec0e1e450572c)); supply 556.555 |
+| 2026-12-21 06:29 | [`0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8`](https://sepolia.etherscan.io/address/0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8) **V2 MMMMM** + vesting [`0x5A3a…d847`](https://sepolia.etherscan.io/address/0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847) | 2.1.0 | **current**, verified | mainnet rehearsal: owner and beneficiary are the 2-of-3 Safe `0xCf53…0d80`; first window 2026-12-22 10:00 UTC; supply 555.555 |
 
 Notes:
+- The 2.1.0 deploy used 23.7M gas on Sepolia but estimates at 3.45M on mainnet (same transaction, `eth_estimateGas`, 2026-12-21), matching a local deploy. Sepolia prices contract creation higher; don't budget mainnet from Sepolia gas.
 - The four retired contracts predate the audit fixes (weekly reset, weekly cap reset, leap detection, `tx.origin` gate). They are harmless test deployments; hide them in wallets.
 - The 2025 contracts and the June 2026 contract were deployed before the Hardhat keystore existed (it was created 2026-06-24 04:29 UTC), most likely from Remix with MetaMask.
 - The 1.2.0 contract's 1-token mint used a function from that unverified version (selector `0xa5f16f06`); 2025-04-30 was a Wednesday.

@@ -19,7 +19,7 @@ This repo holds two versions:
 | Leap jubilee | Funded only by unclaimed weekly slots (≤ 28,860/leap). Addresses with 10+ Wednesday mints register Feb 28 10:00 – Mar 1 12:00 UTC; pro-rata, max 5 tokens per Wednesday minted, streamed over 52 weeks |
 | Owner powers | Rotate the mint signer, pause minting (never transfers), recover mistaken token transfers. Renounce disabled. |
 
-**Live on Sepolia (2.0.0):** token [`0xD552C119f30280a283E4658ba35aa50a802bD4C4`](https://sepolia.etherscan.io/address/0xD552C119f30280a283E4658ba35aa50a802bD4C4), vesting `0x15655faE6cbB50b224602BceD5c097371F1f1fBf`. First window Tue 2026-11-03 10:00 UTC. See [SEPOLIA_TESTING.md](./SEPOLIA_TESTING.md). The current source is 2.1.0, with audit fixes; redeploy before mainnet.
+**Live on Sepolia (2.1.0, mainnet rehearsal):** token [`0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8`](https://sepolia.etherscan.io/address/0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8), vesting `0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847`, owned by a 2-of-3 Safe. First window Tue 2026-12-22 10:00 UTC. See [SEPOLIA_TESTING.md](./SEPOLIA_TESTING.md).
 
 **Audit:** [audits/V2_AUDIT.md](./audits/V2_AUDIT.md) covers findings, the trust model, symbolic proofs of the supply cap, mutation testing, and the mainnet checklist.
 

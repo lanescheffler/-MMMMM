@@ -6,7 +6,7 @@ window.MMMMM_CONFIG = {
   // Public read-only RPC, used to show the mint status before a wallet connects.
   rpcUrl: "https://sepolia.drpc.org",
   // The V2 token (deployments/<network>/MikeMikeMikeMikeMikesTokenV2.json)
-  contractAddress: "0xD552C119f30280a283E4658ba35aa50a802bD4C4",
+  contractAddress: "0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8",
   explorerUrl: "https://sepolia.etherscan.io",
   // Where the signer service runs, e.g. https://signer.yourdomain.com
   signerUrl: "http://localhost:8787",
