@@ -24,6 +24,7 @@ Every contract the deployer wallet `0xD205b63225587cF91B6c5E8eddA38dB922Ba670C` 
 | 2026-12-21 06:29 | [`0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8`](https://sepolia.etherscan.io/address/0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8) **V2 MMMMM** + vesting [`0x5A3a…d847`](https://sepolia.etherscan.io/address/0x5A3a300E12E3215F2C81Fd533F78827e1e5Fd847) | 2.1.0 | **current**, verified | mainnet rehearsal: owner and beneficiary are the 2-of-3 Safe `0xCf53…0d80`; first window 2026-12-22 10:00 UTC; supply 555.555 |
 
 Notes:
+- Safe rehearsal, 2026-12-22 (UTC): `pause()` (Safe nonce 0) and `unpause()` (nonce 1) each proposed and signed by owner 1, confirmed by owner 2 (sign only, no gas), and executed by owner 1 through the Transaction Builder. On-chain `paused()` read true, then false. Only the executing signer needs ETH.
 - The 2.1.0 deploy used 23.7M gas on Sepolia but estimates at 3.45M on mainnet (same transaction, `eth_estimateGas`, 2026-12-21), matching a local deploy. Sepolia prices contract creation higher; don't budget mainnet from Sepolia gas.
 - The four retired contracts predate the audit fixes (weekly reset, weekly cap reset, leap detection, `tx.origin` gate). They are harmless test deployments; hide them in wallets.
 - The 2025 contracts and the June 2026 contract were deployed before the Hardhat keystore existed (it was created 2026-06-24 04:29 UTC), most likely from Remix with MetaMask.
