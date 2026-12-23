@@ -9,7 +9,7 @@ window.MMMMM_CONFIG = {
   contractAddress: "0x2AddeFd50c3E54bAE903f5ac37B45e01Cdb9C9a8",
   explorerUrl: "https://sepolia.etherscan.io",
   // Where the signer service runs, e.g. https://signer.yourdomain.com
-  signerUrl: "http://localhost:8787",
+  signerUrl: "https://signer-test.humpdaytoken.online",
   // Cloudflare Turnstile site key (public). This is Cloudflare's always-pass test key:
   // replace it with your real site key, and give the signer service the matching secret.
   turnstileSiteKey: "1x00000000000000000000AA",
