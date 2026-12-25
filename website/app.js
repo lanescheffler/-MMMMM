@@ -65,7 +65,9 @@
   class UserError extends Error {}
 
   // ---------- State ----------
-  const reader = new ethers.Contract(cfg.contractAddress, ABI, new ethers.JsonRpcProvider(cfg.rpcUrl, cfg.chainId, { staticNetwork: true }));
+  // One call per HTTP request: free public RPCs often reject batched requests.
+  const readProvider = new ethers.JsonRpcProvider(cfg.rpcUrl, cfg.chainId, { staticNetwork: true, batchMaxCount: 1 });
+  const reader = new ethers.Contract(cfg.contractAddress, ABI, readProvider);
   const state = {
     programStart: null, // seconds
     open: false,
@@ -324,7 +326,12 @@
       const auth = await requestAuthorization(account, captchaToken);
 
       setMsg("Confirm the mint in your wallet...");
-      const signer = await new ethers.BrowserProvider(window.ethereum).getSigner();
+      // The wallet may have been switched to another network since connecting.
+      const walletProvider = new ethers.BrowserProvider(window.ethereum);
+      if ((await walletProvider.getNetwork()).chainId !== BigInt(cfg.chainId)) {
+        throw new UserError(`Your wallet is on the wrong network. Switch it to ${cfg.chainName} and click mint again.`);
+      }
+      const signer = await walletProvider.getSigner();
       const token = new ethers.Contract(cfg.contractAddress, ABI, signer);
       const tx = await token.mint(auth.account, auth.deadline, auth.signature);
 
