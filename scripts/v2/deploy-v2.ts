@@ -154,8 +154,8 @@ async function main() {
 
   if (isLocal) return;
   const verifyCommands = [
-    `npx hardhat verify --network ${networkName} ${address} ${owner} ${mintSigner} ${beneficiary}`,
-    `npx hardhat verify --network ${networkName} ${vestingAddress} ${beneficiary} ${vestingStart} ${vestingDuration}`,
+    `npx hardhat verify --build-profile production --network ${networkName} ${address} ${owner} ${mintSigner} ${beneficiary}`,
+    `npx hardhat verify --build-profile production --network ${networkName} ${vestingAddress} ${beneficiary} ${vestingStart} ${vestingDuration}`,
   ];
   if (!process.env.ETHERSCAN_API_KEY) {
     console.log("\nETHERSCAN_API_KEY not set; verify later with:");
