@@ -20,16 +20,14 @@ Open http://localhost:5173. Use `localhost` (not `127.0.0.1`) so the origin matc
 3. Turnstile runs, then the page posts `{account, captchaToken}` to `signerUrl/authorize`.
 4. The page checks the authorization is for this wallet, contract and chain, then sends `mint(account, deadline, signature)` from the user's wallet.
 
-## Going to mainnet
+## Networks
 
-Edit `config.js`:
-- `chainId: 1`, `chainName: "Ethereum"`, `explorerUrl: "https://etherscan.io"`
-- `contractAddress`: from `deployments/mainnet/MikeMikeMikeMikeMikesTokenV2.json`
-- `rpcUrl`: a mainnet RPC. If you use an Alchemy key here, restrict it to your domain in the Alchemy dashboard, since anyone can read it from the page.
-- `signerUrl`: your signer service's public HTTPS URL
-- `turnstileSiteKey`: your real Turnstile site key (and the matching secret in the signer service's `.env`, plus `TURNSTILE_HOSTNAME`)
-- `newsletterUrl`: your newsletter provider's form endpoint (the form posts a field named `email`)
+`config.js` holds two sets of settings and picks one by hostname:
+- **humpdaytoken.online** (and www) gets **Ethereum mainnet**: the live token, `signer.humpdaytoken.online` and the real Turnstile site key.
+- **Everything else** (test.humpdaytoken.online, localhost) gets **Sepolia**: the test token, `signer-test.humpdaytoken.online` and Cloudflare's always-pass test key.
 
-Also tighten `connect-src` in the Content-Security-Policy in `index.html` to your real RPC and signer URLs.
+The same files serve both sites. Each signer service needs the matching Turnstile secret, and on mainnet also `TURNSTILE_HOSTNAME`, `ALLOWED_ORIGIN` and `TRUST_PROXY` (it refuses to start without them).
+
+`rpcUrl` is a public read-only RPC. If you switch it to an Alchemy key, restrict the key to your domain in the Alchemy dashboard, since anyone can read it from the page.
 
 Browsers cache `config.js`. After changing it, hard-refresh, or have your web server send `Cache-Control: no-cache` for it.
