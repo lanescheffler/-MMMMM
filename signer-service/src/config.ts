@@ -66,3 +66,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     rateLimitWindowMs: positiveInt(env, "RATE_LIMIT_WINDOW_MS", 600_000),
   };
 }
+
+const ETHEREUM_MAINNET = 1n;
+/** Cloudflare's published Turnstile test secrets (always pass / always fail / token spent). */
+const TURNSTILE_TEST_SECRET = /^[123]x0+AA$/;
+
+/**
+ * Settings that are optional on test networks but must be right on mainnet. Each
+ * mistake here fails open (shared rate-limit bucket, captcha from any site, test
+ * captcha that always passes, a blocked or wide-open CORS policy), so refuse to start.
+ */
+export function mainnetProblems(config: Config, chainId: bigint): string[] {
+  if (chainId !== ETHEREUM_MAINNET) return [];
+  const problems: string[] = [];
+  if (config.trustProxyHops === 0) {
+    problems.push("TRUST_PROXY must be the number of proxies in front of this service (e.g. 1), or every visitor shares one rate limit");
+  }
+  if (!config.turnstileHostname) problems.push("TURNSTILE_HOSTNAME is required, or captchas solved on any site are accepted");
+  if (TURNSTILE_TEST_SECRET.test(config.turnstileSecret)) problems.push("TURNSTILE_SECRET is a Cloudflare test secret");
+  if (!/^https:\/\/[^/*\s]+$/.test(config.allowedOrigin)) {
+    problems.push("ALLOWED_ORIGIN must be one exact https origin, e.g. https://example.com");
+  }
+  return problems;
+}

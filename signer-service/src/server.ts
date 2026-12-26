@@ -3,8 +3,8 @@ import { Wallet } from "ethers";
 import { Authorizer, AuthorizationError } from "./authorize.ts";
 import { captchaDisabled, turnstileVerifier } from "./captcha.ts";
 import { connectChain, readMintSigner } from "./chain.ts";
-import { loadConfig } from "./config.ts";
-import { RateLimiter } from "./rateLimit.ts";
+import { loadConfig, mainnetProblems } from "./config.ts";
+import { RateLimiter, rateLimitKey } from "./rateLimit.ts";
 
 const LOCAL_CHAIN_ID = 31337n;
 const SIGNER_RECHECK_MS = 60_000;
@@ -19,6 +19,13 @@ if (wallet.address !== info.mintSigner) {
 }
 if (config.captchaMode === "disabled" && info.chainId !== LOCAL_CHAIN_ID) {
   console.error("CAPTCHA_MODE=disabled is only allowed on a local chain (chainId 31337). Refusing to start.");
+  process.exit(1);
+}
+
+const problems = mainnetProblems(config, info.chainId);
+if (problems.length > 0) {
+  for (const problem of problems) console.error(`Mainnet config: ${problem}`);
+  console.error("Refusing to start.");
   process.exit(1);
 }
 
@@ -82,7 +89,7 @@ app.get("/health", async (_req, res) => {
 
 app.post("/authorize", async (req, res) => {
   const ip = req.ip ?? "unknown";
-  if (!limiter.allow(ip)) {
+  if (!limiter.allow(rateLimitKey(ip))) {
     res.status(429).json({ error: "rate_limited", message: "too many requests, try again later" });
     return;
   }
