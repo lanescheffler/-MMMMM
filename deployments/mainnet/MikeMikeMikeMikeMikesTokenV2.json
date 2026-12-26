@@ -1,0 +1,22 @@
+{
+  "contract": "MikeMikeMikeMikeMikesTokenV2",
+  "address": "0xF285B3F52f8930A06354653993Aa1663713db23B",
+  "ownerVesting": "0x05463dCBA856fF4BE5C27488cD0Ca0B38c26E8e6",
+  "network": "mainnet",
+  "chainId": "1",
+  "deployer": "0x9685858ADEaaB66EE75b65bB3baF410A1d8bD3Ac",
+  "txHash": "0xf5fbdc75ca4fb00124f62d8fbd535b26f245331d61193c377b8daf16527ff09b",
+  "blockNumber": 26712316,
+  "constructorArgs": [
+    "0x1bDfd7B60ffD09952B5257f20953aF3Efae7A246",
+    "0xB0268f292AB5fd0Fc9DAdB2109ca30130f64Eabb",
+    "0x1bDfd7B60ffD09952B5257f20953aF3Efae7A246"
+  ],
+  "programStart": 1798538400,
+  "programStartUtc": "Tue, 29 Dec 2026 10:00:00 GMT",
+  "vestingStart": 1813986215,
+  "vestingDuration": 63072000,
+  "buildProfile": "production",
+  "gitCommit": "b12e6ad60d88545eaa727317861fb1bf0cddf066",
+  "deployedAt": "2026-12-26T05:03:50.696Z"
+}
