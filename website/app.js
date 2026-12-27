@@ -1,4 +1,5 @@
 // MMMMM mint page: shows the weekly window, then captcha -> signer service -> mint transaction.
+// Also the leap day jubilee: sign up during the leap window, then claim the share as it unlocks.
 (() => {
   "use strict";
 
@@ -10,6 +11,12 @@
   const LIFETIME_WEEKS = 3796;
   const WEEKLY_CAP = 555;
   const REFRESH_MS = 15_000;
+  const LEAP_REFRESH_MS = 60_000;
+  const LEAP_LOYALTY_MIN = 10n;
+  const LEAP_TOKENS_PER_WEDNESDAY = 5n * 10n ** 18n;
+  const LEAP_STREAM = 52 * WEEK;
+  const LEAP_OPEN_OFFSET = 14 * 3600; // Feb 28 10:00 UTC
+  const LEAP_CLOSE_OFFSET = 36 * 3600; // Mar 1 12:00 UTC
 
   const ABI = [
     "function mint(address account, uint256 deadline, bytes signature)",
@@ -19,12 +26,26 @@
     "function PROGRAM_START() view returns (uint256)",
     "function paused() view returns (bool)",
     "function balanceOf(address account) view returns (uint256)",
+    "function registerForLeap()",
+    "function releaseLeap(uint256 year)",
+    "function currentLeapWindow() view returns (bool open, uint256 year)",
+    "function currentLeapPool() view returns (uint256)",
+    "function loyaltyWeight(address account) view returns (uint256)",
+    "function lastLeapYear() view returns (uint256)",
+    "function leapEvents(uint256 year) view returns (uint128 pool, uint64 closesAt, bool snapshotted, bool finalized, uint256 totalWeight)",
+    "function leapClaims(uint256 year, address account) view returns (uint128 weight, uint128 released)",
+    "function leapReleasable(address account, uint256 year) view returns (uint256)",
     "error MintWindowClosed()",
     "error AuthorizationExpired()",
     "error InvalidAuthorization()",
     "error AlreadyMintedThisWeek()",
     "error WeeklyCapReached()",
     "error EnforcedPause()",
+    "error LeapWindowClosed()",
+    "error AlreadyRegistered()",
+    "error InsufficientLoyalty()",
+    "error NothingToRelease()",
+    "error EmptyLeapPool()",
   ];
 
   const REVERT_MESSAGES = {
@@ -34,6 +55,11 @@
     AlreadyMintedThisWeek: "This wallet already minted this week. Come back next Wednesday!",
     WeeklyCapReached: "All 555 tokens for this week are gone. Come back next Wednesday!",
     EnforcedPause: "Minting is paused right now.",
+    LeapWindowClosed: "Jubilee signup isn't open right now.",
+    AlreadyRegistered: "This wallet is already signed up for this jubilee.",
+    InsufficientLoyalty: "You need at least 10 Wednesday mints since your last jubilee to sign up.",
+    NothingToRelease: "Nothing new has unlocked since your last claim. Check back later.",
+    EmptyLeapPool: "The reserve is empty, so there's no jubilee this time. Your Wednesdays carry over to the next one.",
   };
 
   const SIGNER_MESSAGES = {
@@ -60,6 +86,11 @@
     email: $("email"),
     chainName: $("chain-name"),
     contractLink: $("contract-link"),
+    leapStatus: $("leap-status"),
+    leapYou: $("leap-you"),
+    leapBtn: $("leap-btn"),
+    leapClaims: $("leap-claims"),
+    leapMsg: $("leap-msg"),
   };
 
   class UserError extends Error {}
@@ -78,6 +109,16 @@
     balance: null,
     busy: false,
     rpcDown: false,
+    leap: {
+      loaded: false,
+      open: false,
+      year: null,
+      lastYear: 0, // most recent leap year whose signup has started
+      pool: null, // the snapshotted pool once signup has started, else what a signup now would lock in
+      event: null, // { pool, closesAt, snapshotted, totalWeight } for the open year
+      weight: null, // the connected wallet's Wednesdays since its last jubilee
+      claims: [], // { year, weight, released, share, releasable, closesAt }
+    },
   };
 
   // ---------- Helpers ----------
@@ -109,9 +150,39 @@
     return { phase: "closed", at: start + (week + 1) * WEEK };
   }
 
-  function setMsg(text, kind = "", extra = []) {
-    el.msg.className = `msg ${kind}`.trim();
-    el.msg.replaceChildren(document.createTextNode(text), ...extra);
+  function setMsg(text, kind = "", extra = [], target = el.msg) {
+    target.className = `msg ${kind}`.trim();
+    target.replaceChildren(document.createTextNode(text), ...extra);
+  }
+
+  const setLeapMsg = (text, kind = "", extra = []) => setMsg(text, kind, extra, el.leapMsg);
+
+  /** Whole tokens with at most 2 decimals, e.g. "1,234.5". */
+  function fmtToken(wei) {
+    return Number(ethers.formatUnits(wei, 18)).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  }
+
+  function localDate(ts) {
+    return new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+
+  const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+
+  /** The next leap signup window that hasn't closed yet, from the local clock. */
+  function nextLeapWindow(t) {
+    for (let y = new Date(t * 1000).getUTCFullYear(); ; y++) {
+      if (!isLeapYear(y)) continue;
+      const feb29 = Date.UTC(y, 1, 29) / 1000;
+      if (feb29 + LEAP_CLOSE_OFFSET > t) return { year: y, opensAt: feb29 - LEAP_OPEN_OFFSET, closesAt: feb29 + LEAP_CLOSE_OFFSET };
+    }
+  }
+
+  /** A wallet's share of a leap pool: pro rata by weight, at most 5 tokens per Wednesday. Mirrors the contract. */
+  function leapShare(event, weight) {
+    if (event.totalWeight === 0n) return 0n;
+    const ceiling = event.totalWeight * LEAP_TOKENS_PER_WEDNESDAY;
+    const effective = event.pool < ceiling ? event.pool : ceiling;
+    return (effective * weight) / event.totalWeight;
   }
 
   function link(href, text) {
@@ -163,7 +234,7 @@
       return;
     }
     const parts = [`Connected: ${short(state.account)}`];
-    if (state.balance !== null) parts.push(`You have ${ethers.formatUnits(state.balance, 18).replace(/\.0$/, "")} $MMMMM`);
+    if (state.balance !== null) parts.push(`You have ${fmtToken(state.balance)} $MMMMM`);
     if (state.open && state.canMint === false) parts.push("Already minted this week ✔");
     el.wallet.textContent = parts.join(" · ");
   }
@@ -205,6 +276,16 @@
       await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: wanted }] });
     }
     return state.account;
+  }
+
+  /** The token contract, signed by the connected wallet, after checking it's still on the right network. */
+  async function walletContract() {
+    // The wallet may have been switched to another network since connecting.
+    const walletProvider = new ethers.BrowserProvider(window.ethereum);
+    if ((await walletProvider.getNetwork()).chainId !== BigInt(cfg.chainId)) {
+      throw new UserError(`Your wallet is on the wrong network. Switch it to ${cfg.chainName} and try again.`);
+    }
+    return new ethers.Contract(cfg.contractAddress, ABI, await walletProvider.getSigner());
   }
 
   // ---------- Captcha (Cloudflare Turnstile) ----------
@@ -326,13 +407,7 @@
       const auth = await requestAuthorization(account, captchaToken);
 
       setMsg("Confirm the mint in your wallet...");
-      // The wallet may have been switched to another network since connecting.
-      const walletProvider = new ethers.BrowserProvider(window.ethereum);
-      if ((await walletProvider.getNetwork()).chainId !== BigInt(cfg.chainId)) {
-        throw new UserError(`Your wallet is on the wrong network. Switch it to ${cfg.chainName} and click mint again.`);
-      }
-      const signer = await walletProvider.getSigner();
-      const token = new ethers.Contract(cfg.contractAddress, ABI, signer);
+      const token = await walletContract();
       const tx = await token.mint(auth.account, auth.deadline, auth.signature);
 
       setMsg("Minting... waiting for the block. ", "", [link(`${cfg.explorerUrl}/tx/${tx.hash}`, "View transaction")]);
@@ -349,13 +424,201 @@
       addBtn.addEventListener("click", addToWallet);
       setMsg("YOU MINTED 1 $MMMMM! Happy hump day! ", "ok", [party, link(`${cfg.explorerUrl}/tx/${tx.hash}`, "Receipt"), document.createTextNode(" · "), addBtn]);
       el.msg.prepend(party.cloneNode(true));
-      await refresh();
+      await Promise.all([refresh(), refreshLeap()]);
     } catch (error) {
       setMsg(explainError(error), "error");
     } finally {
       state.busy = false;
       el.mintBtn.disabled = false;
     }
+  }
+
+  // ---------- Leap day jubilee ----------
+  async function refreshLeap() {
+    const leap = state.leap;
+    try {
+      const [[open, year], pool, lastYear] = await Promise.all([reader.currentLeapWindow(), reader.currentLeapPool(), reader.lastLeapYear()]);
+      leap.open = open;
+      leap.year = Number(year);
+      leap.lastYear = Number(lastYear);
+      leap.pool = pool;
+      leap.event = null;
+      if (open) {
+        const e = await reader.leapEvents(year);
+        leap.event = { pool: e[0], closesAt: Number(e[1]), snapshotted: e[2], totalWeight: e[4] };
+      }
+
+      if (state.account) {
+        const account = state.account;
+        const weight = await reader.loyaltyWeight(account);
+        const claims = [];
+        if (state.programStart !== null) {
+          // Every leap year since the program started that has a pool, oldest first.
+          for (let y = new Date(state.programStart * 1000).getUTCFullYear(); y <= Number(lastYear); y++) {
+            if (!isLeapYear(y)) continue;
+            const c = await reader.leapClaims(y, account);
+            if (c[0] === 0n) continue;
+            const [e, releasable] = await Promise.all([reader.leapEvents(y), reader.leapReleasable(account, y)]);
+            const event = { pool: e[0], closesAt: Number(e[1]), totalWeight: e[4] };
+            claims.push({ year: y, weight: c[0], released: c[1], share: leapShare(event, c[0]), releasable, closesAt: event.closesAt });
+          }
+        }
+        if (account !== state.account) return; // the wallet changed while reading
+        leap.weight = weight;
+        leap.claims = claims;
+      } else {
+        leap.weight = null;
+        leap.claims = [];
+      }
+      leap.loaded = true;
+    } catch (error) {
+      console.error("jubilee refresh failed:", error);
+    }
+    renderLeap();
+  }
+
+  function renderLeap() {
+    const leap = state.leap;
+    if (!leap.loaded || state.programStart === null) {
+      el.leapStatus.textContent = state.rpcDown ? "Can't reach the blockchain right now. Retrying..." : "Loading...";
+      el.leapBtn.hidden = true;
+      return;
+    }
+
+    const t = now();
+    const programEnd = state.programStart + LIFETIME_WEEKS * WEEK;
+    const signedUp = leap.open && leap.claims.find((c) => c.year === leap.year);
+    const reserve = `${fmtToken(leap.pool)} $MMMMM`;
+
+    if (leap.open) {
+      const closesAt = leap.event.snapshotted ? leap.event.closesAt : nextLeapWindow(t).closesAt;
+      const signups = leap.event.snapshotted ? ` · ${leap.event.totalWeight} Wednesdays signed up so far` : "";
+      if (!leap.event.snapshotted && leap.pool === 0n) {
+        el.leapStatus.textContent = `It's leap day, but the reserve is empty, so there's no ${leap.year} jubilee. Your Wednesdays carry over to the next one.`;
+      } else {
+        el.leapStatus.textContent = `★ It's leap day! Sign up for the ${leap.year} jubilee. ★ Pool: ${reserve}${signups}. Each wallet gets up to 5 $MMMMM per Wednesday it minted. Signup closes in ${countdown(closesAt - t)}.`;
+      }
+    } else {
+      const next = nextLeapWindow(t);
+      if (next.opensAt >= programEnd) {
+        el.leapStatus.textContent = "The jubilees are over. Thanks for 73 years of hump days!";
+      } else {
+        const days = Math.ceil((next.opensAt - t) / 86400);
+        // Right after a jubilee, the contract reports that year's finished pool, not the next one's.
+        const jubileeThisYear = leap.lastYear === new Date(t * 1000).getUTCFullYear();
+        const reserveText = jubileeThisYear ? "Unclaimed weekly tokens build up the next reserve." : `Reserve so far: ${reserve}.`;
+        el.leapStatus.textContent = `Next jubilee: Feb 29, ${next.year}. Signup opens ${localDate(next.opensAt)} your time (Feb 28 10:00 UTC), in ${days} day${days === 1 ? "" : "s"}. ${reserveText}`;
+      }
+    }
+
+    if (state.account && leap.weight !== null) {
+      if (signedUp) {
+        el.leapYou.textContent = `You're signed up for ${leap.year} with ${signedUp.weight} Wednesdays ✔`;
+      } else {
+        const need = leap.weight >= LEAP_LOYALTY_MIN ? "enough to sign up ✔" : `${LEAP_LOYALTY_MIN} needed to sign up`;
+        el.leapYou.textContent = `Your Wednesday mints since your last jubilee: ${leap.weight} (${need})`;
+      }
+    } else {
+      el.leapYou.textContent = "";
+    }
+
+    // The sign-up button only exists while signup is open.
+    el.leapBtn.hidden = !leap.open;
+    el.leapBtn.textContent = signedUp ? "SIGNED UP ✔" : `SIGN UP FOR THE ${leap.year ?? ""} JUBILEE`;
+    const blocked = signedUp || state.paused || (!leap.event?.snapshotted && leap.pool === 0n) || (leap.weight !== null && leap.weight < LEAP_LOYALTY_MIN);
+    if (!state.busy) el.leapBtn.disabled = Boolean(blocked);
+
+    // Rebuild the claim rows only when something in them changes, so a click on a claim
+    // button is never lost to the once-a-second redraw.
+    const key = [state.busy, state.paused, ...leap.claims.map((c) => `${c.year}:${c.released}:${c.releasable}:${c.share}:${t < c.closesAt}`)].join("|");
+    if (key !== renderedClaimsKey) {
+      renderedClaimsKey = key;
+      el.leapClaims.replaceChildren(...leap.claims.map((c) => renderClaim(c, t)));
+    }
+  }
+  let renderedClaimsKey = null;
+
+  function renderClaim(c, t) {
+    const row = document.createElement("div");
+    row.className = "leap-claim";
+    const text = document.createElement("p");
+    if (t < c.closesAt) {
+      text.textContent = `${c.year} jubilee: ${c.weight} Wednesdays. Your share so far: ~${fmtToken(c.share)} $MMMMM. It's final when signup closes, then unlocks over 52 weeks.`;
+    } else {
+      const unlocked = c.released + c.releasable;
+      const done = t >= c.closesAt + LEAP_STREAM;
+      text.textContent = `${c.year} jubilee: ${fmtToken(unlocked)} of ${fmtToken(c.share)} $MMMMM unlocked${done ? "" : `, fully unlocked ${localDate(c.closesAt + LEAP_STREAM)}`}. Claimed: ${fmtToken(c.released)}.`;
+    }
+    row.append(text);
+    if (c.releasable > 0n) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn95 claim-btn";
+      btn.textContent = `CLAIM ${fmtToken(c.releasable)}`;
+      btn.disabled = state.busy || state.paused;
+      btn.addEventListener("click", () => claimLeap(c.year));
+      row.append(btn);
+    }
+    return row;
+  }
+
+  /** Runs one leap transaction from the connected wallet; `send` gets the wallet-signed contract. */
+  async function leapAction(prepare, send, success) {
+    if (state.busy) return;
+    state.busy = true;
+    el.leapBtn.disabled = true;
+    el.mintBtn.disabled = true;
+    try {
+      setLeapMsg("Connecting your wallet...");
+      await connectWallet();
+      await refresh();
+      await refreshLeap();
+      if (state.rpcDown) throw new UserError("Can't reach the blockchain right now. Please try again in a minute.");
+      if (state.paused) throw new UserError("The jubilee is paused right now.");
+      prepare();
+
+      setLeapMsg("Confirm in your wallet...");
+      const token = await walletContract();
+      const tx = await send(token);
+      setLeapMsg("Waiting for the block... ", "", [link(`${cfg.explorerUrl}/tx/${tx.hash}`, "View transaction")]);
+      const receipt = await tx.wait();
+      if (!receipt || receipt.status !== 1) throw new UserError("The transaction failed.");
+      setLeapMsg(success, "ok", [link(`${cfg.explorerUrl}/tx/${tx.hash}`, "Receipt")]);
+      await Promise.all([refresh(), refreshLeap()]);
+    } catch (error) {
+      setLeapMsg(explainError(error), "error");
+    } finally {
+      state.busy = false;
+      el.mintBtn.disabled = false;
+      renderLeap();
+    }
+  }
+
+  function signUpForLeap() {
+    return leapAction(
+      () => {
+        const leap = state.leap;
+        if (!leap.open) throw new UserError(REVERT_MESSAGES.LeapWindowClosed);
+        if (leap.claims.some((c) => c.year === leap.year)) throw new UserError(REVERT_MESSAGES.AlreadyRegistered);
+        if (leap.weight < LEAP_LOYALTY_MIN) {
+          throw new UserError(`You need at least 10 Wednesday mints since your last jubilee to sign up. You have ${leap.weight}.`);
+        }
+        if (!leap.event.snapshotted && leap.pool === 0n) throw new UserError(REVERT_MESSAGES.EmptyLeapPool);
+      },
+      (token) => token.registerForLeap(),
+      "You're signed up for the jubilee! Your share unlocks over 52 weeks once signup closes. ",
+    );
+  }
+
+  function claimLeap(year) {
+    return leapAction(
+      () => {
+        const c = state.leap.claims.find((x) => x.year === year);
+        if (!c || c.releasable === 0n) throw new UserError(REVERT_MESSAGES.NothingToRelease);
+      },
+      (token) => token.releaseLeap(year),
+      "Claimed! The unlocked $MMMMM is in your wallet. ",
+    );
   }
 
   // ---------- Newsletter ----------
@@ -395,6 +658,7 @@
   el.contractLink.href = `${cfg.explorerUrl}/address/${cfg.contractAddress}`;
   el.contractLink.textContent = cfg.contractAddress;
   el.mintBtn.addEventListener("click", mint);
+  el.leapBtn.addEventListener("click", signUpForLeap);
   setupNewsletter();
 
   if (window.ethereum) {
@@ -403,7 +667,7 @@
       .then((accounts) => {
         if (accounts && accounts[0]) {
           state.account = ethers.getAddress(accounts[0]);
-          refresh();
+          refresh().then(refreshLeap);
         }
       })
       .catch(() => {});
@@ -411,12 +675,18 @@
       state.account = accounts && accounts[0] ? ethers.getAddress(accounts[0]) : null;
       state.canMint = null;
       state.balance = null;
-      refresh();
+      state.leap.weight = null;
+      state.leap.claims = [];
+      refresh().then(refreshLeap);
     });
   }
 
   renderWallet();
-  refresh();
+  refresh().then(refreshLeap);
   setInterval(refresh, REFRESH_MS);
-  setInterval(renderLcd, 1000);
+  setInterval(refreshLeap, LEAP_REFRESH_MS);
+  setInterval(() => {
+    renderLcd();
+    renderLeap();
+  }, 1000);
 })();

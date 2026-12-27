@@ -398,6 +398,56 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 .facts th { width: 38%; text-align: left; color: var(--navy); background: var(--sky-pale); font-family: var(--font-fun); font-weight: bold; }
 .fine { font-size: 0.92rem; color: #444; }
 
+/* ---------- Leap day jubilee ---------- */
+.leap {
+  width: min(540px, 100%);
+  margin-top: 28px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+  background: var(--sky-pale);
+  border: 3px dashed var(--camel);
+}
+.leap-title { margin: 0; font-family: var(--font-fun); font-size: 1.5rem; color: var(--camel); }
+.leap-status, .leap-you { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.leap-you:empty { display: none; }
+.leap-btn {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: clamp(1.1rem, 4.5vw, 1.5rem);
+  font-weight: bold;
+  color: var(--white);
+  background: linear-gradient(180deg, var(--camel-light), var(--camel));
+  text-shadow: 2px 2px 0 var(--navy);
+}
+.leap-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.leap-claims { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.leap-claims:empty { display: none; }
+.leap-claim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--white);
+  border: 2px solid var(--sky);
+}
+.leap-claim p { margin: 0; flex: 1 1 220px; }
+.claim-btn {
+  padding: 6px 14px;
+  font-size: 1rem;
+  font-weight: bold;
+  color: var(--white);
+  background: linear-gradient(180deg, var(--blue-light), var(--blue));
+}
+.claim-btn:disabled { cursor: not-allowed; opacity: 0.55; }
+.leap-more { font-size: 0.9rem; color: var(--blue); }
+
 /* ---------- Small screens ---------- */
 @media (max-width: 600px) {
   body { padding: 12px 8px; }

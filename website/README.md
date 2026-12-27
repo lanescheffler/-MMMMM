@@ -20,6 +20,13 @@ Open http://localhost:5173. Use `localhost` (not `127.0.0.1`) so the origin matc
 3. Turnstile runs, then the page posts `{account, captchaToken}` to `signerUrl/authorize`.
 4. The page checks the authorization is for this wallet, contract and chain, then sends `mint(account, deadline, signature)` from the user's wallet.
 
+## Leap day jubilee
+
+The **Leap Day Jubilee** box under the mint button talks to the contract directly. It uses no signer service or captcha, and the user's wallet pays the gas.
+- **Before a leap window:** it shows the next jubilee date and the reserve built up so far.
+- **During the window** (Feb 28 10:00 UTC to Mar 1 12:00 UTC in leap years): **SIGN UP** calls `registerForLeap()`. It's enabled only for wallets with at least 10 Wednesday mints since their last jubilee.
+- **After signing up:** each jubilee the wallet joined gets a row showing its share and how much has unlocked. **CLAIM** calls `releaseLeap(year)` for whatever has unlocked so far.
+
 ## Networks
 
 `config.js` holds two sets of settings and picks one by hostname:
