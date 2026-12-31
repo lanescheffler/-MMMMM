@@ -361,7 +361,37 @@
     return "Something went wrong. Please try again.";
   }
 
+  /** Mobile wallets often ignore wallet_watchAsset, so always show the manual steps too. */
+  function showImportHint() {
+    if (el.msg.querySelector(".import-hint")) return;
+    const hint = document.createElement("span");
+    hint.className = "import-hint";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "linkish";
+    copy.textContent = "Copy address";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(cfg.contractAddress);
+        copy.textContent = "Copied!";
+      } catch {
+        copy.textContent = "Copy failed, select it above";
+      }
+    });
+    const addr = document.createElement("code");
+    addr.textContent = cfg.contractAddress;
+    hint.append(
+      document.createElement("br"),
+      document.createTextNode("No popup? In your wallet tap Import tokens, choose Custom token, and paste: "),
+      addr,
+      document.createTextNode(" "),
+      copy,
+    );
+    el.msg.append(hint);
+  }
+
   async function addToWallet() {
+    showImportHint();
     try {
       await window.ethereum.request({
         method: "wallet_watchAsset",

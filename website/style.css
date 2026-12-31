@@ -464,3 +464,8 @@ a:focus-visible, button:focus-visible, input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .logo, .marquee-track, .msg .blink { animation: none; }
 }
+
+.import-hint code {
+  word-break: break-all;
+  font-size: 0.85em;
+}
