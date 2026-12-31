@@ -344,6 +344,7 @@ a:focus-visible, button:focus-visible, input:focus-visible {
   font-size: 0.85rem;
 }
 .contract { margin: 0 0 14px; overflow-wrap: anywhere; }
+.contact { margin: 0 0 14px; }
 .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .badge {
   display: inline-grid;
